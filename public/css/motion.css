@@ -439,6 +439,17 @@ html.dark #spotlightDots .spotlight-dot[aria-current="true"] {
     contain: layout style;
 }
 
+/* Prevent accidental mobile pinch-zoom breaking fixed dock & header */
+html,
+body {
+    touch-action: pan-x pan-y;
+}
+
+/* Instant tactile dock response on mobile */
+#mobileTabBar a {
+    transition: transform 85ms ease-out, background-color 85ms ease-out, color 85ms ease-out !important;
+}
+
 /* Lock background scroll cleanly when modal/bottom-sheet is open */
 html.lg-scroll-locked,
 body.lg-scroll-locked {

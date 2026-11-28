@@ -2,7 +2,7 @@
 <html lang="id" class="h-full">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <title>@yield('title', 'Perpustakaan Jurusan Akuntansi — Politeknik Negeri Semarang')</title>
     <link rel="icon" type="image/jpeg" href="{{ asset('images/logo-perpustakaan-akuntansi.jpg') }}">
     @stack('styles')
@@ -1295,9 +1295,9 @@
                 </svg>
             </button>
 
-            <!-- Mobile Logo + Title (Concentric 22px + 8px pad = 30px to match #appHeader rounded-[30px]) -->
+            <!-- Mobile Logo + Title (Squircle matching desktop so emblem tips never crop) -->
             <a href="{{ route('beranda') }}" class="flex h-11 items-center gap-2.5 min-w-0 lg:hidden active:scale-95 transition-transform">
-                <span class="grid h-11 w-11 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-full bg-white p-0 sm:p-0.5 shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
+                <span class="grid h-11 w-11 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-[18px] sm:rounded-[16px] bg-white p-0.5 shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
                     <img src="{{ asset('images/logo-perpustakaan-akuntansi.jpg') }}" alt="Logo Perpustakaan Jurusan Akuntansi" class="h-full w-full object-contain">
                 </span>
                 <span class="hidden min-[460px]:inline sm:hidden text-xs font-bold leading-tight text-slate-900 dark:text-white truncate">
@@ -2144,8 +2144,10 @@
                 if (window.LiquidGlassMotion) {
                     window.LiquidGlassMotion.initPage();
                 }
-                warmCoreNavLinks();
-                scheduleVisibleBookPrefetch(180);
+                setTimeout(function() {
+                    warmCoreNavLinks();
+                    scheduleVisibleBookPrefetch(150);
+                }, 120);
             }
             if (!isSoftSwap && window.LiquidGlassMotion) {
                 window.LiquidGlassMotion.initPage();
@@ -2440,31 +2442,7 @@
             const cached = (applePageCache.get(targetKey) || applePageCache.get(targetObj.href) || (targetKey === '/' ? applePageCache.get('') : null));
             const hasInstantHit = useCache && cached && (Date.now() - cached.ts < ttlMs) && cached.stageHtml;
 
-            // Capture cover bounds BEFORE swap for smooth GPU FLIP shared-element morph
-            let fromCoverRect = null;
-            let flipBookId = null;
-            const toBookMatch = targetObj.pathname.match(/^\/buku\/(\d+)/);
-            const fromBookMatch = window.location.pathname.match(/^\/buku\/(\d+)/);
-            if (toBookMatch) {
-                flipBookId = toBookMatch[1];
-                const srcEl = (lastClickedBookLink && lastClickedBookLink.querySelector('[data-cover-box]')) ||
-                              document.querySelector('a[href*="/buku/' + flipBookId + '"] [data-cover-box]') ||
-                              document.querySelector('a[href*="/buku/' + flipBookId + '"] div');
-                if (srcEl) {
-                    const r = srcEl.getBoundingClientRect();
-                    if (r.width > 0 && r.height > 0) fromCoverRect = r;
-                }
-            } else if (fromBookMatch) {
-                flipBookId = fromBookMatch[1];
-                const detailEl = document.querySelector('[data-detail-cover="' + flipBookId + '"]');
-                if (detailEl) {
-                    const r = detailEl.getBoundingClientRect();
-                    if (r.width > 0 && r.height > 0) fromCoverRect = r;
-                }
-            }
-            lastClickedBookLink = null;
-
-            // Instant 0ms optimistic tab feedback so mobile feels instantaneous
+            // Instant 0ms dock/sidebar highlight BEFORE stage swap so tap feels instantaneous
             updateActiveChromeLinks(targetObj.pathname);
 
             const lgm = window.LiquidGlassMotion;
@@ -2475,27 +2453,29 @@
                 }
             }
 
-            // INSTANT SYNCHRONOUS 0ms CACHE SWAP!
+            // INSTANT CACHE HIT: yield 1 frame so browser paints dock highlight immediately, then swap stage
             if (hasInstantHit) {
-                applyStageSwap(cached.stageHtml, cached.title, cached.finalUrl || targetUrl, pushState, fromCoverRect, flipBookId, toBookMatch);
+                requestAnimationFrame(function() {
+                    if (navToken !== activeNavToken) return;
+                    applyStageSwap(cached.stageHtml, cached.title, cached.finalUrl || targetUrl, pushState);
 
-                // Background cache refresh for future visits (quietly in memory, no DOM flicker)
-                if (isUserLivePath(targetObj.pathname) || (Date.now() - cached.ts > 30000)) {
-                    fetchAppleHtml(targetObj.href, false).then(function(fresh) {
-                        if (fresh && fresh.stageHtml) {
-                            applePageCache.set(targetKey, fresh);
-                        }
-                    }).catch(function() {});
-                }
+                    // Background cache refresh for future visits (quietly in memory, no DOM flicker)
+                    if (isUserLivePath(targetObj.pathname) || (Date.now() - cached.ts > 30000)) {
+                        fetchAppleHtml(targetObj.href, false).then(function(fresh) {
+                            if (fresh && fresh.stageHtml) {
+                                applePageCache.set(targetKey, fresh);
+                            }
+                        }).catch(function() {});
+                    }
+                });
                 return;
             }
 
-            // Cache miss: instant progress bar feedback at 0ms (no 150ms delay!)
+            // Cache miss: instant progress bar feedback at 0ms
             if (bar) {
                 bar.style.opacity = '1';
                 if (lgm) lgm.setNavProgress(0.45);
             }
-            stage.classList.add('apple-stage-leaving');
 
             try {
                 const result = await fetchAppleHtml(targetObj.href, useCache);
@@ -2514,7 +2494,7 @@
                     nextStageHtml = nextStage.innerHTML;
                 }
 
-                applyStageSwap(nextStageHtml, nextTitle, result.finalUrl || targetUrl, pushState, fromCoverRect, flipBookId, toBookMatch);
+                applyStageSwap(nextStageHtml, nextTitle, result.finalUrl || targetUrl, pushState);
             } catch (_) {
                 if (navToken === activeNavToken) {
                     window.location.href = targetUrl;
