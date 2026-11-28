@@ -5,7 +5,7 @@ if(w.LiquidGlassMotion)return;
 const r=d.documentElement,redMQ=w.matchMedia&&w.matchMedia('(prefers-reduced-motion: reduce)'),hovMQ=w.matchMedia&&w.matchMedia('(hover: hover) and (pointer: fine)');
 const SP_E='cubic-bezier(0.22,1.32,0.36,1)',EX_E='cubic-bezier(0.32,0,0.24,1)';
 const PRESETS={snappy:{k:780,c:46,m:1},base:{k:540,c:38,m:1},soft:{k:360,c:32,m:1}};
-const flags={motion:1,blurMaterialize:1,specular:1,tilt:1,pressLift:1,morphStretch:1,scrollCondense:1,reveal:1,countUp:1,viewTransitions:1,spotlightInertia:1};
+const flags={motion:1,blurMaterialize:1,specular:0,tilt:1,pressLift:1,morphStretch:1,scrollCondense:1,reveal:1,countUp:1,viewTransitions:1,spotlightInertia:1};
 const CSS_V={motion:'--lg-motion-enabled',blurMaterialize:'--lg-blur-scale',specular:'--lg-specular-opacity',tilt:'--lg-tilt-strength',pressLift:'--lg-press-lift',morphStretch:'--lg-morph-stretch',scrollCondense:'--lg-scroll-condense',reveal:'--lg-reveal-enabled',countUp:'--lg-countup-enabled',viewTransitions:'--lg-view-transitions',spotlightInertia:'--lg-spotlight-inertia'};
 
 let tier=(redMQ&&redMQ.matches)?'reduced':(((navigator.hardwareConcurrency||8)<=4||(navigator.deviceMemory||8)<=4||(navigator.connection&&navigator.connection.saveData))?'lite':'full');
@@ -275,7 +275,6 @@ function initSpotlight(){
 
 function getTilt(card){
   if(card._lgT)return card._lgT;
-  const sheen=card.querySelector('.lg-specular-sheen');
   const s={rx:0,ry:0,sc:1,ty:0},v={rx:0,ry:0,sc:0,ty:0},tgt={rx:0,ry:0,sc:1,ty:0};
   let tsk=null;
   const apply=()=>{card.style.transform=`perspective(900px) translate3d(0,${s.ty.toFixed(2)}px,0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg) scale(${s.sc.toFixed(4)})`;};
@@ -297,11 +296,10 @@ function getTilt(card){
       const rc=card.getBoundingClientRect();if(!rc.width||!rc.height)return;
       const nx=Math.max(-0.5,Math.min(0.5,(cx-rc.left)/rc.width-0.5)),ny=Math.max(-0.5,Math.min(0.5,(cy-rc.top)/rc.height-0.5));
       tgt.ry=can3D()?nx*7.2:0;tgt.rx=can3D()?-ny*7.2:0;tgt.sc=down?1.032:1.018;tgt.ty=down?-2:-5;
-      if(sheen&&!isLite()&&flags.specular){sheen.style.opacity='1';sheen.style.transform=`translate3d(${(nx*rc.width).toFixed(1)}px,${(ny*rc.height).toFixed(1)}px,0)`;}
       spin();
     },
     down(cx,cy){if(cx!==undefined&&can3D())this.move(cx,cy,true);else{tgt.sc=flags.pressLift?1.032:1;tgt.ty=flags.pressLift?-2:0;spin();}},
-    reset(){tgt.rx=tgt.ry=tgt.ty=0;tgt.sc=1;if(sheen)sheen.style.opacity='0';spin();}
+    reset(){tgt.rx=tgt.ry=tgt.ty=0;tgt.sc=1;spin();}
   });
 }
 
@@ -352,12 +350,18 @@ function hookPopovers(){
   }
   const sh=d.getElementById('catalogMobileSheet');
   if(sh&&!sh._lgDr){
-    sh._lgDr=true;const pan=sh.querySelector('[data-sheet-panel]'),hd=pan&&pan.firstElementChild;
+    sh._lgDr=true;const pan=sh.querySelector('[data-sheet-panel]'),hd=sh.querySelector('[data-sheet-handle]')||(pan&&pan.firstElementChild),bd=sh.querySelector('[data-sheet-backdrop]');
+    if(bd){bd.addEventListener('touchmove',(e)=>{e.preventDefault();},{passive:false});}
     if(pan&&hd){
       let sy=0,dy=0,ly=0,lt=0,vy=0,dr=false;
-      hd.addEventListener('pointerdown',(e)=>{dr=true;sy=ly=e.clientY;lt=performance.now();dy=vy=0;pan.style.transition='none';wc(pan,true);},{passive:true});
+      hd.addEventListener('pointerdown',(e)=>{if(e.target&&e.target.closest('button'))return;dr=true;sy=ly=e.clientY;lt=performance.now();dy=vy=0;if(pan._lgSheetAnim){try{pan._lgSheetAnim.cancel();}catch(_){}}pan.style.transition='none';wc(pan,true);},{passive:true});
       hd.addEventListener('pointermove',(e)=>{if(!dr)return;const now=performance.now();vy=(e.clientY-ly)/Math.max(1,now-lt);ly=e.clientY;lt=now;const raw=e.clientY-sy;dy=raw>=0?raw:raw/(1+Math.abs(raw)/80);pan.style.transform=`translate3d(0,${dy.toFixed(1)}px,0)`;},{passive:true});
-      const up=()=>{if(!dr)return;dr=false;pan.style.transition='';pan.style.transform='';wc(pan,false);if(dy>110||vy>0.45){const b=sh.querySelector('[data-sheet-close]');if(b)b.click();}};
+      const up=()=>{
+        if(!dr)return;dr=false;pan.style.transition='';wc(pan,false);
+        if(dy>95||vy>0.42){const b=sh.querySelector('[data-sheet-close]');if(b)b.click();else pan.style.transform='';}
+        else if(Math.abs(dy)>1&&pan.animate){const cur=pan.style.transform||'translate3d(0,0,0)';pan.style.transform='';waapi(pan,[{transform:cur},{transform:'translate3d(0,0,0)'}],{duration:220,easing:SP_E,fill:'none'});}
+        else{pan.style.transform='';}
+      };
       hd.addEventListener('pointerup',up,{passive:true});hd.addEventListener('pointercancel',up,{passive:true});
     }
   }

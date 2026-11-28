@@ -378,7 +378,7 @@ class UserPortalController extends Controller
             default => $query->latest('id'),
         };
 
-        $books = $query->paginate(12)->withQueryString();
+        $books = $query->paginate(10)->withQueryString();
 
         $categoryContextualSlugs = $categories
             ->filter(fn (Category $cat): bool => $this->resolveCatalogCategoryContext($cat) !== null)

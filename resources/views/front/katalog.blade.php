@@ -24,7 +24,7 @@
             to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
         }
         .catalog-card-stagger {
-            contain: layout paint;
+            contain: layout style;
             animation: catalogCardFadeIn var(--lg-dur-snappy, 170ms) var(--lg-spring-snappy, cubic-bezier(0.22, 1.32, 0.36, 1)) both;
             animation-delay: calc(min(var(--card-idx, 0), 7) * 16ms);
         }
@@ -51,8 +51,8 @@
             @include('front.partials.katalog-header-meta')
         </div>
 
-        <!-- STICKY FILTER BAR -->
-        <div id="catalogControls" class="sticky top-[134px] sm:top-[74px] lg:top-[72px] z-20 mb-5">
+        <!-- FILTER BAR (Stays cleanly at top; never stacks over books while scrolling) -->
+        <div id="catalogControls" class="relative z-20 mb-5">
             @include('front.partials.katalog-controls')
         </div>
 
@@ -109,39 +109,126 @@
                 if (selectedOpt) selectedOpt.focus();
             }
 
+            let sheetClosingTimer = null;
+            let savedScrollY = 0;
+
+            function lockBackgroundScroll(locked) {
+                if (locked) {
+                    if (!document.documentElement.classList.contains('lg-scroll-locked')) {
+                        savedScrollY = window.scrollY || 0;
+                    }
+                    document.documentElement.classList.add('lg-scroll-locked');
+                    document.body.classList.add('lg-scroll-locked');
+                } else {
+                    document.documentElement.classList.remove('lg-scroll-locked');
+                    document.body.classList.remove('lg-scroll-locked');
+                }
+            }
+
             function openMobileSheet() {
                 const sheet = document.getElementById('catalogMobileSheet');
                 const btn = document.getElementById('catalogMobileFilterBtn');
                 if (!sheet) return;
 
+                if (sheetClosingTimer) {
+                    clearTimeout(sheetClosingTimer);
+                    sheetClosingTimer = null;
+                }
                 if (sheet.parentElement !== document.body) {
                     document.body.appendChild(sheet);
                 }
 
+                const backdrop = sheet.querySelector('[data-sheet-backdrop]');
+                const panel = sheet.querySelector('[data-sheet-panel]');
+                if (panel && panel._lgSheetAnim) {
+                    try { panel._lgSheetAnim.cancel(); } catch (_) {}
+                }
+                if (backdrop && backdrop._lgBackdropAnim) {
+                    try { backdrop._lgBackdropAnim.cancel(); } catch (_) {}
+                }
+
+                lockBackgroundScroll(true);
                 sheet.classList.remove('hidden');
-                requestAnimationFrame(function() {
-                    const backdrop = sheet.querySelector('[data-sheet-backdrop]');
-                    const panel = sheet.querySelector('[data-sheet-panel]');
-                    if (backdrop) backdrop.classList.remove('opacity-0');
-                    if (panel) panel.classList.remove('translate-y-full');
-                });
+
+                const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (backdrop) {
+                    backdrop.style.opacity = '1';
+                    if (!reduced && backdrop.animate) {
+                        backdrop._lgBackdropAnim = backdrop.animate(
+                            [{ opacity: 0 }, { opacity: 1 }],
+                            { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'none' }
+                        );
+                    }
+                }
+                if (panel) {
+                    panel.style.transform = '';
+                    if (!reduced && panel.animate) {
+                        panel.style.willChange = 'transform';
+                        panel._lgSheetAnim = panel.animate(
+                            [
+                                { transform: 'translate3d(0, 100%, 0)' },
+                                { transform: 'translate3d(0, -4px, 0)', offset: 0.76 },
+                                { transform: 'translate3d(0, 0, 0)' }
+                            ],
+                            { duration: 310, easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)', fill: 'none' }
+                        );
+                        panel._lgSheetAnim.onfinish = function() { panel.style.willChange = ''; };
+                    }
+                }
                 if (btn) btn.setAttribute('aria-expanded', 'true');
             }
 
             function closeMobileSheet() {
                 const sheet = document.getElementById('catalogMobileSheet');
                 const btn = document.getElementById('catalogMobileFilterBtn');
-                if (!sheet) return;
+                lockBackgroundScroll(false);
+                if (!sheet || sheet.classList.contains('hidden')) return;
 
                 const backdrop = sheet.querySelector('[data-sheet-backdrop]');
                 const panel = sheet.querySelector('[data-sheet-panel]');
-                if (backdrop) backdrop.classList.add('opacity-0');
-                if (panel) panel.classList.add('translate-y-full');
                 if (btn) btn.setAttribute('aria-expanded', 'false');
 
-                setTimeout(function() {
+                const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (reduced || !panel || !panel.animate) {
+                    if (panel) panel.style.transform = '';
                     sheet.classList.add('hidden');
-                }, 220);
+                    return;
+                }
+
+                if (panel._lgSheetAnim) {
+                    try { panel._lgSheetAnim.cancel(); } catch (_) {}
+                }
+                if (backdrop && backdrop._lgBackdropAnim) {
+                    try { backdrop._lgBackdropAnim.cancel(); } catch (_) {}
+                }
+
+                const startTransform = panel.style.transform && panel.style.transform !== 'none'
+                    ? panel.style.transform
+                    : 'translate3d(0, 0, 0)';
+                panel.style.willChange = 'transform';
+                if (backdrop) {
+                    backdrop._lgBackdropAnim = backdrop.animate(
+                        [{ opacity: 1 }, { opacity: 0 }],
+                        { duration: 190, easing: 'cubic-bezier(0.32, 0, 0.24, 1)', fill: 'forwards' }
+                    );
+                }
+                panel._lgSheetAnim = panel.animate(
+                    [
+                        { transform: startTransform },
+                        { transform: 'translate3d(0, 100%, 0)' }
+                    ],
+                    { duration: 200, easing: 'cubic-bezier(0.32, 0, 0.24, 1)', fill: 'forwards' }
+                );
+                sheetClosingTimer = setTimeout(function() {
+                    sheet.classList.add('hidden');
+                    panel.style.transform = '';
+                    panel.style.willChange = '';
+                    if (panel._lgSheetAnim) { try { panel._lgSheetAnim.cancel(); } catch (_) {} }
+                    if (backdrop) {
+                        backdrop.style.opacity = '0';
+                        if (backdrop._lgBackdropAnim) { try { backdrop._lgBackdropAnim.cancel(); } catch (_) {} }
+                    }
+                }, 205);
             }
 
             function syncMobileSheetSelection(state) {

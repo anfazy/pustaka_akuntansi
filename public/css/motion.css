@@ -135,7 +135,7 @@
 
 .lg-book-card,
 .lg-bento-card {
-    contain: layout paint;
+    contain: layout style;
 }
 
 .lg-book-card {
@@ -439,7 +439,57 @@ html.dark #spotlightDots .spotlight-dot[aria-current="true"] {
 
 .shelf-panel {
     animation: none !important;
-    contain: layout paint;
+    contain: layout style;
+}
+
+/* Lock background scroll cleanly when modal/bottom-sheet is open */
+html.lg-scroll-locked,
+body.lg-scroll-locked {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+}
+
+/* Silky 120fps scrolling inside #catalogMobileSheet (avoid nested backdrop-filter over frosted sheet) */
+#catalogMobileSheet [data-sheet-body] {
+    contain: layout style;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    transform: translateZ(0);
+}
+
+#catalogMobileSheet [data-sheet-body] .liquid-chip,
+#catalogMobileSheet [data-sheet-body] .btn-emerald,
+#catalogMobileSheet [data-sheet-body] .btn-amber-gold,
+#catalogMobileSheet [data-sheet-body] .glass-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+#catalogMobileSheet [data-sheet-body] .liquid-chip {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(240, 253, 244, 0.62) 100%);
+}
+
+html.dark #catalogMobileSheet [data-sheet-body] .liquid-chip {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%) !important;
+}
+
+@media (hover: none) {
+    .catalog-chip-strip .liquid-chip:hover {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(240, 253, 244, 0.42) 100%);
+        border-color: rgba(255, 255, 255, 0.85);
+        color: #1e293b;
+        transform: none;
+        box-shadow: inset 0 1px 1px 0 #ffffff, 0 4px 12px -3px rgba(6, 78, 59, 0.08);
+    }
+    html.dark .catalog-chip-strip .liquid-chip:hover {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
+        border-color: rgba(255, 255, 255, 0.13) !important;
+        border-top-color: rgba(255, 255, 255, 0.3) !important;
+        box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.25), 0 4px 12px -4px rgba(0, 0, 0, 0.35) !important;
+        color: #e2e8f0 !important;
+        transform: none;
+    }
 }
 
 .shelf-panel.is-leaving,

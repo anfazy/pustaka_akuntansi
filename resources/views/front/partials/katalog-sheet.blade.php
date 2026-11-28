@@ -3,11 +3,11 @@
      aria-modal="true"
      aria-labelledby="catalogMobileSheetTitle"
      class="fixed inset-0 z-50 hidden sm:hidden">
-    <div data-sheet-backdrop class="fixed inset-0 bg-slate-900/45 backdrop-blur-xs transition-opacity duration-200 opacity-0"></div>
+    <div data-sheet-backdrop class="fixed inset-0 bg-slate-900/50 opacity-0 touch-none"></div>
 
-    <div data-sheet-panel class="glass-panel fixed inset-x-0 bottom-0 z-10 max-h-[85vh] flex flex-col rounded-t-[28px] border-t border-white/90 dark:border-white/20 shadow-2xl translate-y-full transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]">
+    <div data-sheet-panel class="glass-panel fixed inset-x-0 bottom-0 z-10 max-h-[85vh] flex flex-col rounded-t-[28px] border-t border-white/90 dark:border-white/20 shadow-2xl">
         <!-- Sheet Handle & Header -->
-        <div class="px-5 pt-3 pb-2.5 border-b border-slate-200/60 dark:border-white/10 shrink-0">
+        <div data-sheet-handle class="px-5 pt-3 pb-2.5 border-b border-slate-200/60 dark:border-white/10 shrink-0 touch-none">
             <div class="mx-auto mb-2.5 h-1 w-10 rounded-full bg-slate-300 dark:bg-white/25"></div>
             <div class="flex items-center justify-between">
                 <h2 id="catalogMobileSheetTitle" class="text-[17px] font-bold text-slate-900 dark:text-white">Filter Katalog</h2>
@@ -23,7 +23,7 @@
         </div>
 
         <!-- Sheet Body -->
-        <div class="overflow-y-auto px-5 py-4 space-y-5 flex-1">
+        <div data-sheet-body class="overflow-y-auto overscroll-y-contain touch-pan-y px-5 py-4 space-y-5 flex-1">
             <!-- Urutkan -->
             <div>
                 <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Urutkan</p>
@@ -91,7 +91,7 @@
                                     @if($isDisabled) disabled aria-disabled="true" data-originally-disabled="1" @endif
                                     aria-pressed="{{ $isProdiActive ? 'true' : 'false' }}"
                                     class="sheet-chip-prodi min-h-[44px] rounded-full px-3.5 text-[12px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 {{ $isDisabled ? 'opacity-50 cursor-not-allowed bg-slate-100/80 dark:bg-white/5 text-slate-400' : ($isProdiActive ? ($group['key'] === 'd3' ? 'btn-amber-gold font-semibold' : 'btn-emerald font-semibold') : 'liquid-chip font-medium') }}">
-                                {{ $item['code'] }} · {{ str_replace([' (S. Tr)', ' (D3)'], '', $item['name']) }} ({{ $prodiCount }})
+                                {{ str_replace([' (S. Tr)', ' (D3)'], '', $item['name']) }} ({{ $prodiCount }})
                             </button>
                         @endforeach
                     @endforeach

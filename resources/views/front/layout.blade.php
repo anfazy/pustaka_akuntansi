@@ -1298,10 +1298,10 @@
                 </svg>
             </button>
 
-            <!-- Mobile Logo + Title -->
-            <a href="{{ route('beranda') }}" class="flex min-h-[44px] items-center gap-2.5 min-w-0 lg:hidden active:scale-95 transition-transform">
-                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-[18px] bg-white p-0.5 shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
-                    <img src="{{ asset('images/logo-perpustakaan-akuntansi.jpg') }}" alt="Logo Perpustakaan Jurusan Akuntansi" class="h-full w-full object-contain">
+            <!-- Mobile Logo + Title (Concentric 22px + 8px pad = 30px to match #appHeader rounded-[30px]) -->
+            <a href="{{ route('beranda') }}" class="flex h-11 items-center gap-2.5 min-w-0 lg:hidden active:scale-95 transition-transform">
+                <span class="grid h-11 w-11 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-full bg-white p-1 sm:p-0.5 shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
+                    <img src="{{ asset('images/logo-perpustakaan-akuntansi.jpg') }}" alt="Logo Perpustakaan Jurusan Akuntansi" class="h-full w-full object-contain rounded-full">
                 </span>
                 <span class="hidden min-[460px]:inline sm:hidden text-xs font-bold leading-tight text-slate-900 dark:text-white truncate">
                     Perpus Akuntansi
@@ -2462,6 +2462,8 @@
 
             closeGlassPopover(document.getElementById('notifDropdown'));
             closeGlassPopover(document.getElementById('userMenuDropdown'));
+            document.documentElement.classList.remove('lg-scroll-locked');
+            document.body.classList.remove('lg-scroll-locked');
 
             const targetObj = new URL(targetUrl, window.location.origin);
             const targetKey = normalizeCacheKey(targetObj.href);
