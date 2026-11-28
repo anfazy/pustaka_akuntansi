@@ -273,64 +273,8 @@ function initSpotlight(){
   deck.addEventListener('pointerup',endDrag,{passive:true});deck.addEventListener('pointercancel',endDrag,{passive:true});
 }
 
-function getTilt(card){
-  if(card._lgT)return card._lgT;
-  const s={rx:0,ry:0,sc:1,ty:0},v={rx:0,ry:0,sc:0,ty:0},tgt={rx:0,ry:0,sc:1,ty:0};
-  let tsk=null;
-  const apply=()=>{card.style.transform=`perspective(900px) translate3d(0,${s.ty.toFixed(2)}px,0) rotateX(${s.rx.toFixed(2)}deg) rotateY(${s.ry.toFixed(2)}deg) scale(${s.sc.toFixed(4)})`;};
-  function spin(){
-    if(tsk)return;wc(card,true);card.dataset.lgTiltActive='1';
-    tsk=enqueue({
-      step(dt){
-        if(isRed()){Object.assign(s,tgt);return false;}
-        const p=PRESETS.snappy;
-        ['rx','ry','sc','ty'].forEach((k)=>{const t={x:s[k],v:v[k]};stepPhys(t,tgt[k],p,dt);s[k]=t.x;v[k]=t.v;});
-        return Math.abs(tgt.rx-s.rx)>0.02||Math.abs(v.rx)>0.05||Math.abs(tgt.ry-s.ry)>0.02||Math.abs(v.ry)>0.05||Math.abs(tgt.sc-s.sc)>0.001||Math.abs(tgt.ty-s.ty)>0.02;
-      },
-      write:apply,
-      done(){tsk=null;Object.assign(s,tgt);v.rx=v.ry=v.sc=v.ty=0;if(!tgt.rx&&!tgt.ry&&tgt.sc===1&&!tgt.ty){card.style.transform='';delete card.dataset.lgTiltActive;}else apply();wc(card,false);}
-    });
-  }
-  return(card._lgT={
-    move(cx,cy,down){
-      const rc=card.getBoundingClientRect();if(!rc.width||!rc.height)return;
-      const nx=Math.max(-0.5,Math.min(0.5,(cx-rc.left)/rc.width-0.5)),ny=Math.max(-0.5,Math.min(0.5,(cy-rc.top)/rc.height-0.5));
-      tgt.ry=can3D()?nx*7.2:0;tgt.rx=can3D()?-ny*7.2:0;tgt.sc=down?1.032:1.018;tgt.ty=down?-2:-5;
-      spin();
-    },
-    down(cx,cy){if(cx!==undefined&&can3D())this.move(cx,cy,true);else{tgt.sc=flags.pressLift?1.032:1;tgt.ty=flags.pressLift?-2:0;spin();}},
-    reset(){tgt.rx=tgt.ry=tgt.ty=0;tgt.sc=1;spin();}
-  });
-}
-
-function initSurfaces(){
-  if(w._lgSurf)return;w._lgSurf=true;
-  d.addEventListener('pointerdown',(e)=>{
-    if(!e.target||typeof e.target.closest!=='function')return;
-    const btn=e.target.closest('.btn-emerald,.btn-glass,.liquid-chip,.liquid-icon-btn,.btn-yellow,.btn-amber-gold');
-    if(btn&&flags.pressLift&&!isRed()){
-      const rc=btn.getBoundingClientRect();
-      btn.style.setProperty('--tap-x',Math.round(e.clientX-rc.left)+'px');btn.style.setProperty('--tap-y',Math.round(e.clientY-rc.top)+'px');
-      btn.classList.add('lg-press-surface','is-pressing');wc(btn,true);
-    }
-    const card=e.target.closest('.lg-book-card');if(card)getTilt(card).down(e.clientX,e.clientY);
-  },{passive:true});
-  const end=(e)=>{
-    d.querySelectorAll('.lg-press-surface.is-pressing').forEach((el)=>{el.classList.remove('is-pressing');setTimeout(()=>wc(el,false),280);});
-    if(e&&e.target&&typeof e.target.closest==='function'){const c=e.target.closest('.lg-book-card');if(c&&c._lgT)c._lgT.reset();}
-  };
-  d.addEventListener('pointerup',end,{passive:true});d.addEventListener('pointercancel',end,{passive:true});
-  let prev=null,evt=null,wait=false;
-  d.addEventListener('pointermove',(e)=>{
-    if(e.pointerType!=='mouse'||isLite()||isScrollActive)return;
-    evt=e;if(wait)return;wait=true;
-    enqueue({step(){return false;},write(){
-      wait=false;if(!evt||!evt.target||typeof evt.target.closest!=='function')return;
-      const card=evt.target.closest('.lg-book-card');if(prev&&prev!==card&&prev._lgT)prev._lgT.reset();
-      prev=card||null;if(card)getTilt(card).move(evt.clientX,evt.clientY,evt.buttons===1);
-    }});
-  },{passive:true});
-}
+// Lightweight surfaces (pure CSS GPU hover/active; no pointermove tilt or tap getBoundingClientRect thrash)
+function initSurfaces(){w._lgSurf=true;}
 
 function setOrigin(pop,trig){
   if(!pop||!trig)return;const p=pop.getBoundingClientRect(),t=trig.getBoundingClientRect();if(!p.width||!p.height)return;
@@ -367,17 +311,7 @@ function hookPopovers(){
   }
 }
 
-function initCountUp(){
-  if(!flags.countUp||isRed()||!('IntersectionObserver'in w))return;
-  const els=d.querySelectorAll('[data-lg-countup]:not([data-counted])');if(!els.length)return;
-  const obs=new IntersectionObserver((ents)=>ents.forEach((en)=>{
-    if(!en.isIntersecting)return;const el=en.target;obs.unobserve(el);if(el.dataset.counted)return;el.dataset.counted='1';
-    const tgt=parseInt(el.dataset.lgCountup,10);if(!Number.isFinite(tgt)||tgt<=0)return;
-    const pre=el.dataset.lgPrefix||'',suf=el.dataset.lgSuffix||'',st=performance.now();
-    enqueue({step(){const t=Math.min(1,(performance.now()-st)/320);el.textContent=pre+Math.round(tgt*(1-Math.pow(1-t,3))).toLocaleString('id-ID')+suf;return t<1;}});
-  }),{threshold:0.25});
-  els.forEach((el)=>obs.observe(el));
-}
+function initCountUp(){}
 
 let pendId=null,actVt=null;
 function prepCoverVT(url){

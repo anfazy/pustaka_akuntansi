@@ -278,7 +278,10 @@
                         btn.classList.add('opacity-50', 'cursor-not-allowed', 'bg-slate-100/80', 'dark:bg-white/5', 'text-slate-400');
                     }
 
-                    if (btn.disabled) return;
+                    if (btn.disabled) {
+                        btn.classList.remove('btn-emerald', 'btn-amber-gold', 'liquid-chip');
+                        return;
+                    }
                     const active = btn.getAttribute('data-sheet-prodi') === state.prodi;
                     const isD3 = btn.getAttribute('data-sheet-prodi-level') === 'd3';
                     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -409,6 +412,7 @@
                     }
 
                     if (sheetHostEl && typeof payload.sheetHtml === 'string') {
+                        if (sheetClosingTimer) { clearTimeout(sheetClosingTimer); sheetClosingTimer = null; }
                         document.querySelectorAll('body > #catalogMobileSheet').forEach(function(el) { el.remove(); });
                         sheetHostEl.innerHTML = payload.sheetHtml;
                     }

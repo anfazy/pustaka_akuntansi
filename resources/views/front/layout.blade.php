@@ -710,17 +710,14 @@
             animation: modalSheetIn 0.32s var(--apple-spring) both;
         }
 
-        /* Staggered scroll / mount reveal */
+        /* Instant visibility (no delayed scroll pop-in jank on mobile page swaps) */
         .apple-reveal {
-            opacity: 0;
-            transform: translateY(12px) scale(0.99);
-            transition: opacity 0.30s var(--apple-ease),
-                        transform 0.34s var(--apple-ease);
-            transition-delay: calc(var(--stagger, 0) * 25ms);
+            opacity: 1;
+            transform: none;
         }
         .apple-reveal.is-visible {
             opacity: 1;
-            transform: translateY(0) scale(1);
+            transform: none;
         }
 
         /* Sliding Gliding Pill inside Segmented Controls */
@@ -1300,8 +1297,8 @@
 
             <!-- Mobile Logo + Title (Concentric 22px + 8px pad = 30px to match #appHeader rounded-[30px]) -->
             <a href="{{ route('beranda') }}" class="flex h-11 items-center gap-2.5 min-w-0 lg:hidden active:scale-95 transition-transform">
-                <span class="grid h-11 w-11 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-full bg-white p-1 sm:p-0.5 shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
-                    <img src="{{ asset('images/logo-perpustakaan-akuntansi.jpg') }}" alt="Logo Perpustakaan Jurusan Akuntansi" class="h-full w-full object-contain rounded-full">
+                <span class="grid h-11 w-11 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-full bg-white p-0 sm:p-0.5 shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
+                    <img src="{{ asset('images/logo-perpustakaan-akuntansi.jpg') }}" alt="Logo Perpustakaan Jurusan Akuntansi" class="h-full w-full object-contain">
                 </span>
                 <span class="hidden min-[460px]:inline sm:hidden text-xs font-bold leading-tight text-slate-900 dark:text-white truncate">
                     Perpus Akuntansi
@@ -2414,38 +2411,9 @@
                     try { stage._lgEnterAnim.cancel(); } catch (_) {}
                 }
                 stage._lgEnterAnim = stage.animate(
-                    [
-                        { opacity: 0.35, transform: 'translate3d(0, 4px, 0) scale(0.995)' },
-                        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
-                    ],
-                    { duration: 110, easing: 'cubic-bezier(0.22, 1.18, 0.36, 1)', fill: 'none' }
+                    [{ opacity: 0.72 }, { opacity: 1 }],
+                    { duration: 85, easing: 'ease-out', fill: 'none' }
                 );
-            }
-
-            // Shared-element GPU FLIP cover morph (60/120fps on Mobile & Desktop, no backdrop snapshot freeze)
-            if (!reduced && fromCoverRect && flipBookId) {
-                const destEl = toBookMatch
-                    ? stage.querySelector('[data-detail-cover="' + flipBookId + '"]')
-                    : (stage.querySelector('a[href*="/buku/' + flipBookId + '"] [data-cover-box]') ||
-                       stage.querySelector('a[href*="/buku/' + flipBookId + '"] div'));
-                if (destEl && destEl.animate) {
-                    const toRect = destEl.getBoundingClientRect();
-                    if (toRect.width > 0 && toRect.height > 0 && toRect.top < window.innerHeight + 160 && toRect.bottom > -160) {
-                        const dx = fromCoverRect.left - toRect.left;
-                        const dy = fromCoverRect.top - toRect.top;
-                        const sx = Math.max(0.35, Math.min(2.4, fromCoverRect.width / toRect.width));
-                        const sy = Math.max(0.35, Math.min(2.4, fromCoverRect.height / toRect.height));
-                        destEl.style.transformOrigin = 'top left';
-                        const flipAnim = destEl.animate(
-                            [
-                                { transform: 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')' },
-                                { transform: 'translate3d(0,0,0) scale(1,1)' }
-                            ],
-                            { duration: 180, easing: 'cubic-bezier(0.22, 1.16, 0.36, 1)', fill: 'none' }
-                        );
-                        flipAnim.onfinish = function() { destEl.style.transformOrigin = ''; };
-                    }
-                }
             }
         }
 
@@ -2594,22 +2562,7 @@
                 scheduleVisibleBookPrefetch(120);
             }, 100);
 
-            // Instant 0ms visual indicator feedback + prefetch on mobile touchstart / pointerdown
-            const earlyTouchTab = function(e) {
-                if (!e.target || typeof e.target.closest !== 'function') return;
-                const link = e.target.closest('#mobileTabBar a[href], #appSidebar nav a[href]');
-                if (!link) return;
-                try {
-                    const u = new URL(link.href, window.location.origin);
-                    if (isPjaxEligible(u) && u.pathname !== window.location.pathname) {
-                        updateActiveChromeLinks(u.pathname);
-                        prefetchAppleUrl(u.href);
-                    }
-                } catch (_) {}
-            };
-            document.addEventListener('touchstart', earlyTouchTab, { passive: true });
-            document.addEventListener('pointerdown', earlyTouchTab, { passive: true });
-
+            // Prefetch only on touchstart/pointerdown (NEVER switch active tab highlight before click so long-press never desyncs!)
             // Early prefetch on touchstart/pointerdown (touchstart gives mobile ~100ms head start) or intentional desktop hover
             let hoverWarmTimer = null;
             const earlyWarmLink = function(e) {

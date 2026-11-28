@@ -143,13 +143,10 @@
     transition: transform var(--lg-dur-snappy) var(--lg-spring-snappy) !important;
 }
 
-.lg-book-card[data-lg-tilt-active="1"] {
-    transition: none !important;
-}
-
-.lg-book-card[data-lg-tilt-active="1"]:hover,
-.lg-book-card[data-lg-tilt-active="1"]:active {
-    transform: none;
+@media (hover: hover) {
+    .lg-book-card:hover {
+        transform: translate3d(0, -3px, 0) scale(1.018);
+    }
 }
 
 .glass-card-hover {
@@ -446,6 +443,7 @@ html.dark #spotlightDots .spotlight-dot[aria-current="true"] {
 html.lg-scroll-locked,
 body.lg-scroll-locked {
     overflow: hidden !important;
+    height: 100%;
     overscroll-behavior: none !important;
 }
 
@@ -528,47 +526,14 @@ html.dark #catalogMobileSheet [data-sheet-body] .liquid-chip {
 }
 
 /* ----------------------------------------------------------------------------
-   8. HERO & SCROLL REVEAL (Pure compositor scale + opacity, ZERO large-surface blur)
+   8. INSTANT REVEAL (Zero delayed pop-in or scroll-timeline jank on mobile)
    ---------------------------------------------------------------------------- */
-@keyframes lgRevealMaterialize {
-    0% {
-        opacity: 0;
-        transform: translate3d(0, 12px, 0) scale(0.95);
-    }
-    100% {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
-    }
-}
-
-.apple-reveal {
-    opacity: 0;
-    transform: translate3d(0, 12px, 0) scale(0.95);
-    transition: none;
-}
-
-.apple-reveal.is-visible {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    animation: lgRevealMaterialize var(--lg-dur-soft) var(--lg-spring-soft) both;
-    animation-delay: calc(min(var(--stagger, 0), 7) * 50ms);
-}
-
-@keyframes lgViewRevealSlide {
-    0% {
-        opacity: 0;
-    }
-    100% {
-        opacity: 1;
-    }
-}
-
-@supports (animation-timeline: view()) {
-    .lg-view-timeline-reveal:not(.is-visible) {
-        animation: lgViewRevealSlide linear both;
-        animation-timeline: view();
-        animation-range: entry 4% entry 24%;
-    }
+.apple-reveal,
+.apple-reveal.is-visible,
+.lg-view-timeline-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
 }
 
 /* ----------------------------------------------------------------------------

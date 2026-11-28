@@ -4,10 +4,10 @@
     $hasActiveStrip = ($currentKategori !== 'semua') || ($currentProdi !== 'semua') || ($currentTahun !== 'semua') || $onlyAvailable || ($currentSearch !== '');
 @endphp
 
-<div class="glass-card overflow-hidden sm:overflow-visible rounded-[32px] sm:rounded-[30px] p-0 sm:p-3.5 shadow-sm">
+<div class="glass-card overflow-hidden sm:overflow-visible rounded-[30px] p-0 sm:p-3.5 shadow-sm">
     <!-- BARIS 1: KATEGORI CHIPS (Horizontal scrollable + edge fade di HP) -->
     <div class="relative">
-        <div class="catalog-chip-strip lg-momentum-rail no-scrollbar flex items-center gap-1.5 overflow-x-auto pl-2.5 pr-8 pt-2.5 {{ $hasActiveStrip ? 'pb-2' : 'pb-2.5' }} sm:p-0 sm:flex-wrap sm:overflow-visible [mask-image:linear-gradient(to_right,black_calc(100%-30px),transparent)] sm:[mask-image:none]">
+        <div class="catalog-chip-strip lg-momentum-rail no-scrollbar flex items-center gap-1.5 overflow-x-auto pl-2 pr-7 pt-2 {{ $hasActiveStrip ? 'pb-1.5' : 'pb-2' }} sm:p-0 sm:flex-wrap sm:overflow-visible [mask-image:linear-gradient(to_right,black_calc(100%-26px),transparent)] sm:[mask-image:none]">
             <a href="{{ $allCategoriesUrl }}"
                aria-pressed="{{ $currentKategori === 'semua' ? 'true' : 'false' }}"
                data-catalog-nav
