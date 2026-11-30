@@ -603,4 +603,65 @@ class LoanAndBookEnhancementTest extends TestCase
             ->assertCanSeeTableRecords([$bookA->fresh()])
             ->assertCanNotSeeTableRecords([$bookB]);
     }
+
+    public function test_riwayat_distinguishes_lost_vs_late_and_borrowed_book_cannot_be_deleted(): void
+    {
+        $student = $this->createActiveStudent('4.41.24.0.99', 'mhs99@mhs.polines.ac.id');
+        $bookLost = Book::factory()->create(['judul' => 'Buku Hilang Uji']);
+        $bookLate = Book::factory()->create(['judul' => 'Buku Telat Uji']);
+        $bookBorrowed = Book::factory()->create(['judul' => 'Buku Sedang Dipinjam Uji', 'stok' => 2]);
+
+        Loan::create([
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'book_id' => $bookLost->id,
+            'tanggal_pinjam' => now()->subDays(10),
+            'jatuh_tempo' => now()->subDays(2),
+            'tanggal_kembali' => now(),
+            'status' => 'dikembalikan',
+            'is_lost' => true,
+            'fine_amount' => 150000,
+        ]);
+
+        Loan::create([
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'book_id' => $bookLate->id,
+            'tanggal_pinjam' => now()->subDays(10),
+            'jatuh_tempo' => now()->subDays(2),
+            'tanggal_kembali' => now(),
+            'status' => 'dikembalikan',
+            'is_lost' => false,
+            'fine_amount' => 400,
+        ]);
+
+        $activeLoan = Loan::create([
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'book_id' => $bookBorrowed->id,
+            'tanggal_pinjam' => now(),
+            'jatuh_tempo' => now()->addDays(7),
+            'status' => 'dipinjam',
+            'is_lost' => false,
+        ]);
+
+        $this->withSession(['student_id' => $student->id])
+            ->get(route('riwayat'))
+            ->assertOk()
+            ->assertSee('Buku Hilang • Ganti Rugi Rp 150.000')
+            ->assertSee('Terlambat • Denda Lunas Rp 400');
+
+        $this->withSession(['student_id' => $student->id])
+            ->get(route('riwayat', ['status' => 'hilang']))
+            ->assertOk()
+            ->assertSee('Buku Hilang Uji')
+            ->assertDontSee('Buku Telat Uji');
+
+        $this->assertFalse((bool) $bookBorrowed->delete());
+        $this->assertDatabaseHas('books', ['id' => $bookBorrowed->id]);
+
+        $activeLoan->update(['status' => 'dikembalikan', 'tanggal_kembali' => now()]);
+        $this->assertTrue((bool) $bookBorrowed->delete());
+        $this->assertDatabaseMissing('books', ['id' => $bookBorrowed->id]);
+    }
 }

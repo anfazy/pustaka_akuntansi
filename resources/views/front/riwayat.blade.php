@@ -8,7 +8,7 @@
     <!-- TOP TOOLBAR: FILTER & SEARCH -->
     <div class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <!-- Segmented Filter Tabs -->
-        <div class="segment-track inline-flex rounded-full p-1 max-w-full sm:max-w-[360px] overflow-x-auto no-scrollbar">
+        <div class="segment-track inline-flex rounded-full p-1 max-w-full overflow-x-auto no-scrollbar">
             <a href="{{ route('riwayat', array_merge(request()->except('status', 'page'), ['status' => 'semua'])) }}"
                class="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded-full px-3.5 sm:px-3 text-[12px] sm:text-[11.5px] font-semibold transition-all whitespace-nowrap {{ $currentFilter === 'semua' ? 'bg-white text-emerald-800 dark:bg-emerald-500/25 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900' }}">
                 Semua
@@ -20,6 +20,10 @@
             <a href="{{ route('riwayat', array_merge(request()->except('status', 'page'), ['status' => 'terlambat'])) }}"
                class="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded-full px-3.5 sm:px-3 text-[12px] sm:text-[11.5px] font-semibold transition-all whitespace-nowrap {{ $currentFilter === 'terlambat' ? 'bg-white text-emerald-800 dark:bg-emerald-500/25 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900' }}">
                 Terlambat
+            </a>
+            <a href="{{ route('riwayat', array_merge(request()->except('status', 'page'), ['status' => 'hilang'])) }}"
+               class="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded-full px-3.5 sm:px-3 text-[12px] sm:text-[11.5px] font-semibold transition-all whitespace-nowrap {{ $currentFilter === 'hilang' ? 'bg-white text-emerald-800 dark:bg-emerald-500/25 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900' }}">
+                Buku Hilang
             </a>
         </div>
 
@@ -86,7 +90,11 @@
 
                                 <!-- Status Badge -->
                                 <td class="py-4">
-                                    @if($isLate)
+                                    @if($loan->is_lost)
+                                        <span class="inline-flex items-center rounded-full bg-amber-100 dark:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                            Buku Hilang{{ $loan->fine_amount > 0 ? ' • Ganti Rugi Rp ' . number_format($loan->fine_amount, 0, ',', '.') : '' }}
+                                        </span>
+                                    @elseif($isLate)
                                         <span class="inline-flex items-center rounded-full bg-rose-100 dark:bg-rose-500/20 px-3 py-1 text-xs font-semibold text-rose-800 dark:text-rose-300">
                                             Terlambat • Denda Lunas Rp {{ number_format($loan->fine_amount, 0, ',', '.') }}
                                         </span>

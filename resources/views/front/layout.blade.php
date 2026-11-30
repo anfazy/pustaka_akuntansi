@@ -2576,7 +2576,17 @@
                 if (!link) return;
                 if (link.target === '_blank' || link.hasAttribute('download') || link.hasAttribute('data-no-pjax') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                 const href = link.getAttribute('href');
-                if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('https://wa.me')) return;
+                if (!href) return;
+                if (href.startsWith('#')) {
+                    const targetEl = href.length > 1 ? document.getElementById(href.slice(1)) : null;
+                    if (targetEl) {
+                        e.preventDefault();
+                        history.replaceState(history.state, '', href);
+                        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                    return;
+                }
+                if (href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('https://wa.me')) return;
                 try {
                     const url = new URL(link.href, window.location.origin);
                     if (!isPjaxEligible(url)) return;

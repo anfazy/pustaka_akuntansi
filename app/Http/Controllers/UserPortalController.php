@@ -670,7 +670,7 @@ class UserPortalController extends Controller
             return redirect()->route('masuk')->with('warning', 'Silakan masuk untuk melihat riwayat peminjaman Anda.');
         }
 
-        $filter = $request->get('status', 'semua'); // semua, tepat, terlambat
+        $filter = $request->get('status', 'semua'); // semua, tepat, terlambat, hilang
         $search = trim((string) $request->get('q', ''));
 
         $query = Loan::with('book.category')
@@ -690,9 +690,11 @@ class UserPortalController extends Controller
         }
 
         if ($filter === 'tepat') {
-            $query->where('fine_amount', '<=', 0);
+            $query->where('is_lost', false)->where('fine_amount', '<=', 0);
         } elseif ($filter === 'terlambat') {
-            $query->where('fine_amount', '>', 0);
+            $query->where('is_lost', false)->where('fine_amount', '>', 0);
+        } elseif ($filter === 'hilang') {
+            $query->where('is_lost', true);
         }
 
         $historyLoans = $query->latest('updated_at')->paginate(10)->withQueryString();

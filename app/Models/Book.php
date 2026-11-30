@@ -81,6 +81,10 @@ class Book extends Model
                 $book->syncCoverToDatabase();
             }
         });
+
+        static::deleting(function (Book $book): bool {
+            return ! $book->activeLoans()->exists();
+        });
     }
 
     /**
