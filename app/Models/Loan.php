@@ -91,7 +91,13 @@ class Loan extends Model
                 }
             }
 
-            if (! $loan->is_lost) {
+            if ($loan->status === 'dibatalkan') {
+                $loan->is_lost = false;
+                $loan->lost_compensation_type = null;
+                $loan->late_fine_amount = 0;
+                $loan->lost_fine_amount = 0;
+                $loan->fine_amount = 0;
+            } elseif (! $loan->is_lost) {
                 $loan->lost_compensation_type = null;
                 $loan->lost_fine_amount = 0;
             } elseif ($loan->lost_compensation_type === self::LOST_COMPENSATION_REPLACE_BOOK) {
@@ -121,12 +127,17 @@ class Loan extends Model
             $nowReturned = $newStatus === 'dikembalikan';
             $nowBorrowed = in_array($newStatus, ['dipinjam', 'terlambat']);
 
-            // Dari dipinjam -> dikembalikan: tambah stok jika kembali normal atau buku hilang diganti fisik
-            if ($wasBorrowed && $nowReturned) {
-                if ($loan->restoresBookStock()) {
-                    $loan->book?->increment('stok');
-                }
+            $wasLostWithoutReplace = $originalStatus === 'dikembalikan'
+                && (bool) $loan->getOriginal('is_lost')
+                && $loan->getOriginal('lost_compensation_type') !== self::LOST_COMPENSATION_REPLACE_BOOK;
+            $nowLostWithoutReplace = $nowReturned
+                && (bool) $loan->is_lost
+                && $loan->lost_compensation_type !== self::LOST_COMPENSATION_REPLACE_BOOK;
 
+            $wasStockOut = $wasBorrowed || $wasLostWithoutReplace;
+            $nowStockOut = $nowBorrowed || $nowLostWithoutReplace;
+
+            if ($wasBorrowed && $nowReturned) {
                 if (empty($loan->tanggal_kembali)) {
                     $loan->tanggal_kembali = now()->toDateString();
                 }
@@ -143,19 +154,19 @@ class Loan extends Model
                     }
                 }
             }
-            // Dari booked / dikembalikan -> dipinjam: kurangi stok
-            elseif (! $wasBorrowed && $nowBorrowed) {
-                if (! $loan->getOriginal('is_lost') && $loan->book && $loan->book->stok > 0) {
-                    $loan->book->decrement('stok');
-                }
-            }
 
-            // Jika buku diganti saat transaksi masih berstatus dipinjam
-            if ($loan->isDirty('book_id') && $wasBorrowed && $nowBorrowed) {
+            if ($loan->isDirty('book_id')) {
                 $oldBookId = $loan->getOriginal('book_id');
-                if ($oldBookId) {
+                if ($wasStockOut && $oldBookId) {
                     Book::find($oldBookId)?->increment('stok');
                 }
+                if ($nowStockOut && $loan->book && $loan->book->stok > 0) {
+                    $loan->book->decrement('stok');
+                }
+            } elseif ($wasStockOut && ! $nowStockOut) {
+                // Dikembalikan normal, diganti buku fisik, dibatalkan, atau kembali ke booked
+                $loan->book?->increment('stok');
+            } elseif (! $wasStockOut && $nowStockOut) {
                 if ($loan->book && $loan->book->stok > 0) {
                     $loan->book->decrement('stok');
                 }

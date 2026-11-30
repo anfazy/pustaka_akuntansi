@@ -9,6 +9,8 @@ use App\Filament\Resources\BookResource\Pages\EditBook;
 use App\Filament\Resources\BookResource\Pages\ListBooks;
 use App\Filament\Resources\CategoryResource\Pages\EditCategory;
 use App\Filament\Resources\CategoryResource\Pages\ListCategories;
+use App\Filament\Resources\LoanResource;
+use App\Filament\Resources\LoanResource\Pages\EditLoan;
 use App\Filament\Resources\LoanResource\Pages\ListLoans;
 use App\Models\Anggota;
 use App\Models\Book;
@@ -1049,5 +1051,105 @@ class LoanAndBookEnhancementTest extends TestCase
         $this->assertStringContainsString('Denda Ganti Buku', $html);
         $this->assertStringContainsString('Diganti Buku', $html);
         $this->assertStringContainsString('Rp 85.000', $html);
+    }
+
+    public function test_loan_transactions_cannot_be_deleted_in_admin_and_cancelling_restores_stock(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        $category = Category::firstOrCreate(['slug' => 'pelajaran'], ['nama' => 'Pelajaran']);
+        $book = Book::create([
+            'category_id' => $category->id,
+            'collection_type' => 'umum',
+            'judul' => 'Pengantar Akuntansi Uji',
+            'penulis' => 'Penulis Akuntansi',
+            'penerbit' => 'Penerbit Uji',
+            'tahun_terbit' => 2025,
+            'stok' => 4,
+        ]);
+
+        $student = $this->createActiveStudent('4.41.24.0.76', 'mhs76@mhs.polines.ac.id');
+
+        // 1. Active borrowed loan deducts stock (4 -> 3)
+        $borrowedLoan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+        $this->assertEquals(3, $book->fresh()->stok);
+
+        // Delete actions are completely disabled / removed on LoanResource & EditLoan
+        $this->assertFalse(LoanResource::canDelete($borrowedLoan));
+        $this->assertFalse(LoanResource::canDeleteAny());
+
+        Livewire::test(ListLoans::class)
+            ->assertTableActionDoesNotExist('delete')
+            ->assertTableBulkActionDoesNotExist('delete');
+
+        Livewire::test(EditLoan::class, ['record' => $borrowedLoan->getRouteKey()])
+            ->assertActionDoesNotExist('delete')
+            ->fillForm([
+                'status' => 'dibatalkan',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        // Cancelling borrowed loan restores stock (3 -> 4)
+        $this->assertEquals('dibatalkan', $borrowedLoan->fresh()->status);
+        $this->assertEquals(4, $book->fresh()->stok);
+
+        // 2. Cancelling a booking does not falsely inflate stock (stays 4)
+        $bookedLoan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'booked',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+        $this->assertEquals(4, $book->fresh()->stok);
+
+        Livewire::test(ListLoans::class)
+            ->callTableAction('batalkanBooking', $bookedLoan)
+            ->assertHasNoTableActionErrors();
+
+        $this->assertEquals('dibatalkan', $bookedLoan->fresh()->status);
+        $this->assertEquals(4, $book->fresh()->stok);
+
+        // 3. Cancelling a lost loan (which held stock out) restores stock and clears fines
+        $lostLoan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+        $this->assertEquals(3, $book->fresh()->stok);
+
+        $lostLoan->update([
+            'status' => 'dikembalikan',
+            'is_lost' => true,
+            'lost_compensation_type' => Loan::LOST_COMPENSATION_PAY_FINE,
+            'lost_fine_amount' => 75000,
+        ]);
+        $this->assertEquals(3, $book->fresh()->stok);
+
+        Livewire::test(EditLoan::class, ['record' => $lostLoan->getRouteKey()])
+            ->fillForm([
+                'status' => 'dibatalkan',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $lostLoan->refresh();
+        $this->assertEquals('dibatalkan', $lostLoan->status);
+        $this->assertFalse($lostLoan->is_lost);
+        $this->assertEquals(0, $lostLoan->fine_amount);
+        $this->assertEquals(4, $book->fresh()->stok);
     }
 }

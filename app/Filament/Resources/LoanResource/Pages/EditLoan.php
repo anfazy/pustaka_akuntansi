@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\LoanResource\Pages;
 
 use App\Filament\Resources\LoanResource;
-use Filament\Actions;
 use Filament\Resources\Pages\EditRecord;
 
 class EditLoan extends EditRecord
@@ -12,9 +11,7 @@ class EditLoan extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [
-            Actions\DeleteAction::make(),
-        ];
+        return [];
     }
 
     protected function getRedirectUrl(): string
