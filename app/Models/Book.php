@@ -83,7 +83,7 @@ class Book extends Model
         });
 
         static::deleting(function (Book $book): bool {
-            return ! $book->activeLoans()->exists();
+            return ! $book->hasActiveLoanObligations();
         });
     }
 
@@ -245,6 +245,16 @@ class Book extends Model
     public function activeLoans(): HasMany
     {
         return $this->hasMany(Loan::class)->whereIn('status', ['dipinjam', 'terlambat']);
+    }
+
+    /**
+     * Determine whether this book has any active loan or pending booking transaction.
+     */
+    public function hasActiveLoanObligations(): bool
+    {
+        return $this->loans()
+            ->whereIn('status', ['booked', 'dipinjam', 'terlambat'])
+            ->exists();
     }
 
     public function favorites(): HasMany

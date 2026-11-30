@@ -3,9 +3,11 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\AnggotaResource\Pages;
+use App\Filament\Support\ProtectedDeleteAction;
 use App\Models\Anggota;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -79,7 +81,43 @@ class AnggotaResource extends Resource
                     ->label('Kota / Kabupaten')
                     ->required()
                     ->maxLength(100),
+                Forms\Components\Section::make('Keamanan Akun & Kata Sandi')
+                    ->description('Buat kata sandi awal saat menambah anggota baru, atau ubah kata sandi jika mahasiswa lupa sandi.')
+                    ->columns(2)
+                    ->schema(self::getPasswordFormFields(false)),
             ]);
+    }
+
+    /**
+     * Komponen field kata sandi & konfirmasi untuk form anggota dan aksi ubah sandi.
+     *
+     * @return array<int, Forms\Components\TextInput>
+     */
+    protected static function getPasswordFormFields(bool $alwaysRequired = false): array
+    {
+        return [
+            Forms\Components\TextInput::make('password')
+                ->label(fn (?string $operation = null): string => ($alwaysRequired || $operation !== 'create') ? 'Kata Sandi Baru' : 'Kata Sandi')
+                ->password()
+                ->revealable()
+                ->required(fn (?string $operation = null): bool => $alwaysRequired || $operation === 'create')
+                ->minLength(8)
+                ->same('password_confirmation')
+                ->dehydrated(fn (?string $state): bool => filled($state))
+                ->placeholder(fn (?string $operation = null): string => ($alwaysRequired || $operation !== 'create') ? 'Minimal 8 karakter' : 'Minimal 8 karakter')
+                ->helperText(fn (?string $operation = null): string => ($alwaysRequired || $operation !== 'create') ? ($alwaysRequired ? 'Minimal 8 karakter.' : 'Kosongkan jika tidak ingin mengubah kata sandi.') : 'Sandi awal untuk masuk ke portal mahasiswa (minimal 8 karakter).')
+                ->validationMessages([
+                    'min' => 'Kata sandi minimal 8 karakter.',
+                    'same' => 'Konfirmasi kata sandi tidak cocok.',
+                ]),
+            Forms\Components\TextInput::make('password_confirmation')
+                ->label(fn (?string $operation = null): string => ($alwaysRequired || $operation !== 'create') ? 'Konfirmasi Kata Sandi Baru' : 'Konfirmasi Kata Sandi')
+                ->password()
+                ->revealable()
+                ->required(fn (Forms\Get $get, ?string $operation = null): bool => $alwaysRequired || $operation === 'create' || filled($get('password')))
+                ->dehydrated(false)
+                ->placeholder('Ketik ulang kata sandi'),
+        ];
     }
 
     // Tabel, Pencarian, & Filter Data
@@ -117,6 +155,13 @@ class AnggotaResource extends Resource
                 Tables\Columns\IconColumn::make('email_verified_at')
                     ->label('Terverifikasi')
                     ->boolean(),
+                Tables\Columns\TextColumn::make('active_loans_count')
+                    ->counts('activeLoans')
+                    ->label('Tanggungan')
+                    ->badge()
+                    ->formatStateUsing(fn (int $state): string => $state > 0 ? "{$state} Aktif" : '0')
+                    ->color(fn (int $state): string => $state > 0 ? 'warning' : 'gray')
+                    ->sortable(),
                 Tables\Columns\TextColumn::make('kota')
                     ->label('Kota')
                     ->searchable()
@@ -180,24 +225,48 @@ class AnggotaResource extends Resource
                     ]),
             ])
             ->actions([
-                // Mengubah tombol Edit dan Hapus beserta peringatannya ke Bahasa Indonesia
+                // Mengubah tombol Edit, Ubah Sandi, dan Hapus beserta peringatannya ke Bahasa Indonesia
+                Tables\Actions\Action::make('ubahSandi')
+                    ->label('Ubah Sandi')
+                    ->icon('heroicon-m-key')
+                    ->color('warning')
+                    ->modalHeading(fn (Anggota $record): string => "Ubah Kata Sandi — {$record->nama}")
+                    ->modalDescription(fn (Anggota $record): string => "Atur ulang kata sandi masuk portal untuk NIM {$record->nim_no_anggota}.")
+                    ->modalSubmitActionLabel('Simpan Kata Sandi')
+                    ->modalCancelActionLabel('Batal')
+                    ->form(self::getPasswordFormFields(true))
+                    ->action(function (Anggota $record, array $data): void {
+                        $record->update([
+                            'password' => $data['password'],
+                        ]);
+
+                        Notification::make()
+                            ->title('Kata Sandi Berhasil Diubah')
+                            ->body("Kata sandi untuk {$record->nama} ({$record->nim_no_anggota}) telah diperbarui.")
+                            ->success()
+                            ->send();
+                    }),
                 Tables\Actions\EditAction::make()
                     ->label('Ubah'),
-                Tables\Actions\DeleteAction::make()
-                    ->label('Hapus')
-                    ->modalHeading('Hapus Anggota')
-                    ->modalDescription('Apakah kamu yakin ingin menghapus data anggota ini?')
-                    ->modalSubmitActionLabel('Ya, Hapus')
-                    ->modalCancelActionLabel('Batal'),
+                ProtectedDeleteAction::configure(
+                    Tables\Actions\DeleteAction::make(),
+                    fn (Anggota $record): bool => $record->hasActiveLoanObligations(),
+                    'Anggota Tidak Dapat Dihapus',
+                    fn (Anggota $record): string => "Anggota \"{$record->nama}\" tidak dapat dihapus karena masih memiliki tanggungan booking atau peminjaman buku aktif. Selesaikan transaksi peminjaman terlebih dahulu.",
+                    'Hapus Anggota',
+                    'Apakah kamu yakin ingin menghapus data anggota ini?',
+                ),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make()
-                        ->label('Hapus Terpilih')
-                        ->modalHeading('Hapus Anggota Terpilih')
-                        ->modalDescription('Apakah kamu yakin ingin menghapus data anggota yang dipilih?')
-                        ->modalSubmitActionLabel('Ya, Hapus')
-                        ->modalCancelActionLabel('Batal'),
+                    ProtectedDeleteAction::configureBulk(
+                        Tables\Actions\DeleteBulkAction::make(),
+                        fn (Anggota $record): bool => $record->hasActiveLoanObligations(),
+                        'Anggota',
+                        'yang masih memiliki tanggungan booking atau peminjaman buku aktif tidak boleh dihapus.',
+                        'Hapus Anggota Terpilih',
+                        'Apakah kamu yakin ingin menghapus data anggota yang dipilih?',
+                    ),
                 ]),
             ]);
     }

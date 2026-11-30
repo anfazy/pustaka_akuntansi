@@ -2,8 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\AnggotaResource\Pages\CreateAnggota;
+use App\Filament\Resources\AnggotaResource\Pages\EditAnggota;
+use App\Filament\Resources\AnggotaResource\Pages\ListAnggota;
 use App\Filament\Resources\BookResource\Pages\EditBook;
 use App\Filament\Resources\BookResource\Pages\ListBooks;
+use App\Filament\Resources\CategoryResource\Pages\EditCategory;
+use App\Filament\Resources\CategoryResource\Pages\ListCategories;
+use App\Filament\Resources\LoanResource;
+use App\Filament\Resources\LoanResource\Pages\EditLoan;
 use App\Filament\Resources\LoanResource\Pages\ListLoans;
 use App\Models\Anggota;
 use App\Models\Book;
@@ -15,6 +22,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -202,6 +210,14 @@ class LoanAndBookEnhancementTest extends TestCase
 
         $loanA = Loan::where('anggota_id', $studentA->id)->firstOrFail();
         $this->assertEquals('booked', $loanA->status);
+
+        $this->withSession(['student_id' => $studentA->id])
+            ->get(route('pinjaman', ['tab' => 'siap', 'success_booking' => $loanA->booking_code]))
+            ->assertOk()
+            ->assertSee($loanA->booking_code)
+            ->assertDontSee('renderQrCode', false)
+            ->assertDontSee('successQrCanvas', false)
+            ->assertDontSee('qrious', false);
 
         // Mahasiswa lain tidak bisa mem-booking eksemplar terakhir yang sedang di-booking
         $this->withSession(['student_id' => $studentB->id])
@@ -685,5 +701,463 @@ class LoanAndBookEnhancementTest extends TestCase
         $activeLoan->update(['status' => 'dikembalikan', 'tanggal_kembali' => now()]);
         $this->assertTrue((bool) $bookBorrowed->delete());
         $this->assertDatabaseMissing('books', ['id' => $bookBorrowed->id]);
+    }
+
+    public function test_admin_can_set_password_when_creating_anggota_and_reset_password_via_edit_or_table_action(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        Livewire::test(CreateAnggota::class)
+            ->fillForm([
+                'nim_no_anggota' => '4.41.24.0.88',
+                'nama' => 'Mahasiswa Manual',
+                'program_studi' => 'Komputerisasi Akuntansi (S. Tr)',
+                'kelas' => 'KA-3A',
+                'tahun_angkatan' => 2024,
+                'no_hp' => '081234567888',
+                'email' => 'mhs88@mhs.polines.ac.id',
+                'alamat' => 'Jl. Prof. Sudarto',
+                'kota' => 'Kota Semarang',
+                'password' => 'SandiAwal88',
+                'password_confirmation' => 'SandiAwal88',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $anggota = Anggota::where('nim_no_anggota', '4.41.24.0.88')->firstOrFail();
+        $this->assertEquals('active', $anggota->status);
+        $this->assertTrue($anggota->hasVerifiedEmail());
+        $this->assertTrue(Hash::check('SandiAwal88', $anggota->password));
+
+        // Login works with admin-created password
+        $this->post(route('masuk.proses'), [
+            'nim' => '4.41.24.0.88',
+            'password' => 'SandiAwal88',
+        ])->assertRedirect(route('beranda'));
+
+        $this->post(route('keluar'));
+
+        // Updating profile without filling password preserves existing password
+        Livewire::test(EditAnggota::class, ['record' => $anggota->getRouteKey()])
+            ->fillForm([
+                'nama' => 'Mahasiswa Manual Updated',
+                'password' => '',
+                'password_confirmation' => '',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue(Hash::check('SandiAwal88', $anggota->fresh()->password));
+
+        // Reset password via EditAnggota
+        Livewire::test(EditAnggota::class, ['record' => $anggota->getRouteKey()])
+            ->fillForm([
+                'password' => 'SandiEdit88',
+                'password_confirmation' => 'SandiEdit88',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue(Hash::check('SandiEdit88', $anggota->fresh()->password));
+
+        // Reset password via quick 'ubahSandi' row action in ListAnggota
+        Livewire::test(ListAnggota::class)
+            ->callTableAction('ubahSandi', $anggota->fresh(), data: [
+                'password' => 'SandiReset99',
+                'password_confirmation' => 'SandiReset99',
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertTrue(Hash::check('SandiReset99', $anggota->fresh()->password));
+
+        $this->post(route('masuk.proses'), [
+            'nim' => '4.41.24.0.88',
+            'password' => 'SandiReset99',
+        ])->assertRedirect(route('beranda'));
+    }
+
+    public function test_anggota_with_active_loan_obligation_cannot_be_deleted(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        $category = Category::firstOrCreate(['slug' => 'pelajaran'], ['nama' => 'Pelajaran']);
+        $book = Book::create([
+            'category_id' => $category->id,
+            'collection_type' => 'umum',
+            'judul' => 'Akuntansi Sektor Publik',
+            'penulis' => 'Penulis Uji',
+            'penerbit' => 'Penerbit Uji',
+            'tahun_terbit' => 2025,
+            'stok' => 3,
+        ]);
+
+        $memberWithLoan = $this->createActiveStudent('4.41.24.0.71', 'peminjam71@mhs.polines.ac.id');
+
+        $memberFree = $this->createActiveStudent('4.41.24.0.72', 'bebas72@mhs.polines.ac.id');
+
+        $loan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $memberWithLoan->id,
+            'member_nim' => $memberWithLoan->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+
+        // Model-level delete is blocked
+        $this->assertFalse((bool) $memberWithLoan->delete());
+        $this->assertDatabaseHas('anggotas', ['id' => $memberWithLoan->id]);
+
+        // Row DeleteAction and EditAnggota DeleteAction remain clickable and open a warning instead of being disabled
+        Livewire::test(ListAnggota::class)
+            ->assertTableActionEnabled('delete', $memberWithLoan)
+            ->assertTableActionEnabled('delete', $memberFree)
+            ->mountTableAction('delete', $memberWithLoan)
+            ->assertSee('Anggota Tidak Dapat Dihapus')
+            ->assertSee('Selesaikan transaksi peminjaman terlebih dahulu.')
+            ->callTableAction('delete', $memberWithLoan)
+            ->assertNotified();
+
+        $this->assertDatabaseHas('anggotas', ['id' => $memberWithLoan->id]);
+
+        Livewire::test(EditAnggota::class, ['record' => $memberWithLoan->getRouteKey()])
+            ->assertActionEnabled('delete')
+            ->mountAction('delete')
+            ->assertSee('Anggota Tidak Dapat Dihapus');
+
+        // Bulk delete skips members with active loan obligations and deletes only eligible ones
+        Livewire::test(ListAnggota::class)
+            ->callTableBulkAction('delete', [$memberWithLoan, $memberFree]);
+
+        $this->assertDatabaseHas('anggotas', ['id' => $memberWithLoan->id]);
+        $this->assertDatabaseMissing('anggotas', ['id' => $memberFree->id]);
+
+        // Also blocks when status is booked or terlambat
+        $loan->update(['status' => 'booked']);
+        $this->assertFalse((bool) $memberWithLoan->delete());
+
+        $loan->update([
+            'status' => 'terlambat',
+            'tanggal_pinjam' => now()->subWeekdays(10)->toDateString(),
+        ]);
+        $this->assertEquals('terlambat', $loan->fresh()->status);
+        $this->assertFalse((bool) $memberWithLoan->delete());
+
+        // Allowed once loan obligation is settled (dikembalikan)
+        $loan->update([
+            'status' => 'dikembalikan',
+            'tanggal_kembali' => now()->toDateString(),
+        ]);
+
+        Livewire::test(ListAnggota::class)
+            ->assertTableActionEnabled('delete', $memberWithLoan)
+            ->callTableAction('delete', $memberWithLoan);
+
+        $this->assertDatabaseMissing('anggotas', ['id' => $memberWithLoan->id]);
+    }
+
+    public function test_borrowed_book_and_populated_category_delete_buttons_remain_clickable_with_warning(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        $categoryWithBooks = Category::firstOrCreate(['slug' => 'pelajaran'], ['nama' => 'Pelajaran']);
+        $emptyCategory = Category::firstOrCreate(['slug' => 'kategori-kosong'], ['nama' => 'Kategori Kosong']);
+
+        $book = Book::create([
+            'category_id' => $categoryWithBooks->id,
+            'collection_type' => 'umum',
+            'judul' => 'Audit Keuangan Uji',
+            'penulis' => 'Penulis Audit',
+            'penerbit' => 'Penerbit Audit',
+            'tahun_terbit' => 2025,
+            'stok' => 2,
+        ]);
+
+        $student = $this->createActiveStudent('4.41.24.0.73', 'mhs73@mhs.polines.ac.id');
+
+        $loan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+
+        // Book delete button is clickable, warns when mounted, and blocks deletion
+        Livewire::test(ListBooks::class)
+            ->assertTableActionEnabled('delete', $book)
+            ->mountTableAction('delete', $book)
+            ->assertSee('Buku Tidak Dapat Dihapus')
+            ->assertSee('masih dalam status peminjaman atau booking aktif')
+            ->callTableAction('delete', $book)
+            ->assertNotified();
+
+        $this->assertDatabaseHas('books', ['id' => $book->id]);
+
+        Livewire::test(EditBook::class, ['record' => $book->getRouteKey()])
+            ->assertActionEnabled('delete')
+            ->mountAction('delete')
+            ->assertSee('Buku Tidak Dapat Dihapus');
+
+        // Category with books delete button is clickable, warns when mounted, and blocks deletion
+        Livewire::test(ListCategories::class)
+            ->assertTableActionEnabled('delete', $categoryWithBooks)
+            ->mountTableAction('delete', $categoryWithBooks)
+            ->assertSee('Kategori Tidak Dapat Dihapus')
+            ->assertSee('masih digunakan oleh buku yang terdaftar')
+            ->callTableAction('delete', $categoryWithBooks)
+            ->assertNotified();
+
+        $this->assertDatabaseHas('categories', ['id' => $categoryWithBooks->id]);
+
+        Livewire::test(EditCategory::class, ['record' => $categoryWithBooks->getRouteKey()])
+            ->assertActionEnabled('delete')
+            ->mountAction('delete')
+            ->assertSee('Kategori Tidak Dapat Dihapus');
+
+        // Empty category can be deleted
+        Livewire::test(ListCategories::class)
+            ->callTableAction('delete', $emptyCategory);
+
+        $this->assertDatabaseMissing('categories', ['id' => $emptyCategory->id]);
+
+        // Clean up active loan so book becomes deletable
+        $loan->update(['status' => 'dikembalikan', 'tanggal_kembali' => now()->toDateString()]);
+        Livewire::test(ListBooks::class)
+            ->callTableAction('delete', $book);
+
+        $this->assertDatabaseMissing('books', ['id' => $book->id]);
+    }
+
+    public function test_lost_general_book_supports_replace_book_vs_pay_fine_and_separates_fine_reports(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        $category = Category::firstOrCreate(['slug' => 'agama'], ['nama' => 'Agama']);
+        $bookReplace = Book::create([
+            'category_id' => $category->id,
+            'collection_type' => 'umum',
+            'judul' => 'Cantik Dalam Perspektif Islam',
+            'penulis' => 'Penulis Agama',
+            'penerbit' => 'Penerbit Uji',
+            'tahun_terbit' => 2025,
+            'stok' => 3,
+        ]);
+
+        $bookPayFine = Book::create([
+            'category_id' => $category->id,
+            'collection_type' => 'umum',
+            'judul' => 'Akuntansi Biaya Umum',
+            'penulis' => 'Penulis Akuntansi',
+            'penerbit' => 'Penerbit Uji',
+            'tahun_terbit' => 2025,
+            'stok' => 2,
+        ]);
+
+        $student = $this->createActiveStudent('4.41.24.0.75', 'mhs75@mhs.polines.ac.id');
+
+        // Loan 1: on-time general book -> lost -> settled by Ganti Buku (replace_book)
+        $loanReplace = Loan::create([
+            'book_id' => $bookReplace->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+        $this->assertEquals(2, $bookReplace->fresh()->stok);
+
+        Livewire::test(ListLoans::class)
+            ->mountTableAction('kembalikanBuku', $loanReplace)
+            ->setTableActionData([
+                'is_lost' => true,
+                'lost_compensation_type' => Loan::LOST_COMPENSATION_REPLACE_BOOK,
+            ])
+            ->assertFormFieldIsHidden('lost_fine_amount', 'mountedTableActionForm')
+            ->assertFormFieldIsHidden('late_fine_amount', 'mountedTableActionForm')
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $loanReplace->refresh();
+        $this->assertEquals('dikembalikan', $loanReplace->status);
+        $this->assertTrue($loanReplace->is_lost);
+        $this->assertEquals(Loan::LOST_COMPENSATION_REPLACE_BOOK, $loanReplace->lost_compensation_type);
+        $this->assertEquals(0, $loanReplace->late_fine_amount);
+        $this->assertEquals(0, $loanReplace->lost_fine_amount);
+        $this->assertEquals(0, $loanReplace->fine_amount);
+        // Replacing the physical book restores stock back to 3
+        $this->assertEquals(3, $bookReplace->fresh()->stok);
+
+        // Loan 2: overdue general book -> lost -> settled by paying book price + late fine
+        $loanPayFine = Loan::create([
+            'book_id' => $bookPayFine->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->subWeekdays(9)->toDateString(),
+        ]);
+        $this->assertEquals(1, $bookPayFine->fresh()->stok);
+
+        $expectedLateFine = $loanPayFine->calculateLateFine(today());
+        $this->assertGreaterThan(0, $expectedLateFine);
+
+        Livewire::test(ListLoans::class)
+            ->mountTableAction('kembalikanBuku', $loanPayFine)
+            ->setTableActionData([
+                'is_lost' => true,
+                'lost_compensation_type' => Loan::LOST_COMPENSATION_PAY_FINE,
+                'late_fine_amount' => $expectedLateFine,
+                'lost_fine_amount' => 85000,
+            ])
+            ->assertFormFieldIsVisible('late_fine_amount', 'mountedTableActionForm')
+            ->assertFormFieldIsVisible('lost_fine_amount', 'mountedTableActionForm')
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $loanPayFine->refresh();
+        $this->assertEquals('dikembalikan', $loanPayFine->status);
+        $this->assertTrue($loanPayFine->is_lost);
+        $this->assertEquals(Loan::LOST_COMPENSATION_PAY_FINE, $loanPayFine->lost_compensation_type);
+        $this->assertEquals($expectedLateFine, $loanPayFine->late_fine_amount);
+        $this->assertEquals(85000, $loanPayFine->lost_fine_amount);
+        $this->assertEquals($expectedLateFine + 85000, $loanPayFine->fine_amount);
+        // Cash fine replacement does NOT increment stock
+        $this->assertEquals(1, $bookPayFine->fresh()->stok);
+
+        // Admin table displays separate labels and breakdown
+        Livewire::test(ListLoans::class)
+            ->assertSee('Keterangan: Ganti Buku')
+            ->assertSee('Diganti Buku')
+            ->assertSee('Keterangan: Denda')
+            ->assertSee('Ganti buku: Rp 85.000');
+
+        // User history distinguishes Ganti Buku vs separated late + lost fine
+        $this->withSession(['student_id' => $student->id])
+            ->get(route('riwayat'))
+            ->assertOk()
+            ->assertSee('Buku Hilang • Diganti Buku')
+            ->assertSee('Terlambat • Denda Lunas Rp '.number_format($expectedLateFine, 0, ',', '.'))
+            ->assertSee('Buku Hilang • Ganti Rugi Rp 85.000');
+
+        // Laporan Denda (Excel) includes separated columns & subtotals
+        $response = Livewire::test(ListLoans::class)
+            ->callAction('exportLaporanDenda', ['periode' => 'semua']);
+
+        $response->assertFileDownloaded();
+        $content = $response->effects['download']['content'] ?? '';
+        $decoded = base64_decode($content, true);
+        $html = $decoded !== false ? $decoded : $content;
+
+        $this->assertStringContainsString('Metode (Ganti Buku / Denda)', $html);
+        $this->assertStringContainsString('Denda Keterlambatan', $html);
+        $this->assertStringContainsString('Denda Ganti Buku', $html);
+        $this->assertStringContainsString('Diganti Buku', $html);
+        $this->assertStringContainsString('Rp 85.000', $html);
+    }
+
+    public function test_loan_transactions_cannot_be_deleted_in_admin_and_cancelling_restores_stock(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        $category = Category::firstOrCreate(['slug' => 'pelajaran'], ['nama' => 'Pelajaran']);
+        $book = Book::create([
+            'category_id' => $category->id,
+            'collection_type' => 'umum',
+            'judul' => 'Pengantar Akuntansi Uji',
+            'penulis' => 'Penulis Akuntansi',
+            'penerbit' => 'Penerbit Uji',
+            'tahun_terbit' => 2025,
+            'stok' => 4,
+        ]);
+
+        $student = $this->createActiveStudent('4.41.24.0.76', 'mhs76@mhs.polines.ac.id');
+
+        // 1. Active borrowed loan deducts stock (4 -> 3)
+        $borrowedLoan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+        $this->assertEquals(3, $book->fresh()->stok);
+
+        // Delete actions are completely disabled / removed on LoanResource & EditLoan
+        $this->assertFalse(LoanResource::canDelete($borrowedLoan));
+        $this->assertFalse(LoanResource::canDeleteAny());
+
+        Livewire::test(ListLoans::class)
+            ->assertTableActionDoesNotExist('delete')
+            ->assertTableBulkActionDoesNotExist('delete');
+
+        Livewire::test(EditLoan::class, ['record' => $borrowedLoan->getRouteKey()])
+            ->assertActionDoesNotExist('delete')
+            ->fillForm([
+                'status' => 'dibatalkan',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        // Cancelling borrowed loan restores stock (3 -> 4)
+        $this->assertEquals('dibatalkan', $borrowedLoan->fresh()->status);
+        $this->assertEquals(4, $book->fresh()->stok);
+
+        // 2. Cancelling a booking does not falsely inflate stock (stays 4)
+        $bookedLoan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'booked',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+        $this->assertEquals(4, $book->fresh()->stok);
+
+        Livewire::test(ListLoans::class)
+            ->callTableAction('batalkanBooking', $bookedLoan)
+            ->assertHasNoTableActionErrors();
+
+        $this->assertEquals('dibatalkan', $bookedLoan->fresh()->status);
+        $this->assertEquals(4, $book->fresh()->stok);
+
+        // 3. Cancelling a lost loan (which held stock out) restores stock and clears fines
+        $lostLoan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+        $this->assertEquals(3, $book->fresh()->stok);
+
+        $lostLoan->update([
+            'status' => 'dikembalikan',
+            'is_lost' => true,
+            'lost_compensation_type' => Loan::LOST_COMPENSATION_PAY_FINE,
+            'lost_fine_amount' => 75000,
+        ]);
+        $this->assertEquals(3, $book->fresh()->stok);
+
+        Livewire::test(EditLoan::class, ['record' => $lostLoan->getRouteKey()])
+            ->fillForm([
+                'status' => 'dibatalkan',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $lostLoan->refresh();
+        $this->assertEquals('dibatalkan', $lostLoan->status);
+        $this->assertFalse($lostLoan->is_lost);
+        $this->assertEquals(0, $lostLoan->fine_amount);
+        $this->assertEquals(4, $book->fresh()->stok);
     }
 }

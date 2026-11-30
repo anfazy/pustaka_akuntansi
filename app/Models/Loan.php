@@ -13,6 +13,10 @@ class Loan extends Model
     /** @use HasFactory<LoanFactory> */
     use HasFactory;
 
+    public const LOST_COMPENSATION_REPLACE_BOOK = 'replace_book';
+
+    public const LOST_COMPENSATION_PAY_FINE = 'pay_fine';
+
     protected $fillable = [
         'booking_code',
         'book_id',
@@ -25,7 +29,10 @@ class Loan extends Model
         'status',
         'is_extended',
         'fine_amount',
+        'late_fine_amount',
+        'lost_fine_amount',
         'is_lost',
+        'lost_compensation_type',
     ];
 
     protected $casts = [
@@ -33,6 +40,8 @@ class Loan extends Model
         'tanggal_kembali' => 'date',
         'is_extended' => 'boolean',
         'fine_amount' => 'integer',
+        'late_fine_amount' => 'integer',
+        'lost_fine_amount' => 'integer',
         'is_lost' => 'boolean',
     ];
 
@@ -70,6 +79,34 @@ class Loan extends Model
                     $loan->status = 'dipinjam';
                 }
             }
+
+            // Sinkronisasi jenis penggantian buku hilang dan rincian denda
+            $breakdownExplicitlyChanged = $loan->isDirty('late_fine_amount') || $loan->isDirty('lost_fine_amount');
+
+            if (! $breakdownExplicitlyChanged && $loan->isDirty('fine_amount') && (int) $loan->late_fine_amount === 0 && (int) $loan->lost_fine_amount === 0) {
+                if ($loan->is_lost && $loan->lost_compensation_type !== self::LOST_COMPENSATION_REPLACE_BOOK) {
+                    $loan->lost_fine_amount = max(0, (int) $loan->fine_amount);
+                } elseif (! $loan->is_lost) {
+                    $loan->late_fine_amount = max(0, (int) $loan->fine_amount);
+                }
+            }
+
+            if ($loan->status === 'dibatalkan') {
+                $loan->is_lost = false;
+                $loan->lost_compensation_type = null;
+                $loan->late_fine_amount = 0;
+                $loan->lost_fine_amount = 0;
+                $loan->fine_amount = 0;
+            } elseif (! $loan->is_lost) {
+                $loan->lost_compensation_type = null;
+                $loan->lost_fine_amount = 0;
+            } elseif ($loan->lost_compensation_type === self::LOST_COMPENSATION_REPLACE_BOOK) {
+                $loan->lost_fine_amount = 0;
+            }
+
+            $loan->late_fine_amount = max(0, (int) $loan->late_fine_amount);
+            $loan->lost_fine_amount = max(0, (int) $loan->lost_fine_amount);
+            $loan->fine_amount = $loan->late_fine_amount + $loan->lost_fine_amount;
         });
 
         // 1. Saat transaksi baru dibuat: stok berkurang HANYA jika langsung dipinjam/terlambat (bukan booked/dibatalkan)
@@ -90,35 +127,46 @@ class Loan extends Model
             $nowReturned = $newStatus === 'dikembalikan';
             $nowBorrowed = in_array($newStatus, ['dipinjam', 'terlambat']);
 
-            // Dari dipinjam -> dikembalikan: tambah stok jika tidak hilang
-            if ($wasBorrowed && $nowReturned) {
-                if (! $loan->is_lost) {
-                    $loan->book?->increment('stok');
-                }
+            $wasLostWithoutReplace = $originalStatus === 'dikembalikan'
+                && (bool) $loan->getOriginal('is_lost')
+                && $loan->getOriginal('lost_compensation_type') !== self::LOST_COMPENSATION_REPLACE_BOOK;
+            $nowLostWithoutReplace = $nowReturned
+                && (bool) $loan->is_lost
+                && $loan->lost_compensation_type !== self::LOST_COMPENSATION_REPLACE_BOOK;
 
+            $wasStockOut = $wasBorrowed || $wasLostWithoutReplace;
+            $nowStockOut = $nowBorrowed || $nowLostWithoutReplace;
+
+            if ($wasBorrowed && $nowReturned) {
                 if (empty($loan->tanggal_kembali)) {
                     $loan->tanggal_kembali = now()->toDateString();
                 }
 
-                if (empty($loan->fine_amount)) {
-                    $loan->fine_amount = $loan->is_lost
-                        ? $loan->calculateLostFine()
-                        : $loan->calculateLateFine(Carbon::parse($loan->tanggal_kembali));
-                }
-            }
-            // Dari booked / dikembalikan -> dipinjam: kurangi stok
-            elseif (! $wasBorrowed && $nowBorrowed) {
-                if (! $loan->getOriginal('is_lost') && $loan->book && $loan->book->stok > 0) {
-                    $loan->book->decrement('stok');
+                if (empty($loan->fine_amount) && empty($loan->late_fine_amount) && empty($loan->lost_fine_amount)) {
+                    if ($loan->is_lost) {
+                        if ($loan->lost_compensation_type !== self::LOST_COMPENSATION_REPLACE_BOOK) {
+                            $loan->lost_fine_amount = $loan->calculateLostFine();
+                            $loan->fine_amount = $loan->lost_fine_amount;
+                        }
+                    } else {
+                        $loan->late_fine_amount = $loan->calculateLateFine(Carbon::parse($loan->tanggal_kembali));
+                        $loan->fine_amount = $loan->late_fine_amount;
+                    }
                 }
             }
 
-            // Jika buku diganti saat transaksi masih berstatus dipinjam
-            if ($loan->isDirty('book_id') && $wasBorrowed && $nowBorrowed) {
+            if ($loan->isDirty('book_id')) {
                 $oldBookId = $loan->getOriginal('book_id');
-                if ($oldBookId) {
+                if ($wasStockOut && $oldBookId) {
                     Book::find($oldBookId)?->increment('stok');
                 }
+                if ($nowStockOut && $loan->book && $loan->book->stok > 0) {
+                    $loan->book->decrement('stok');
+                }
+            } elseif ($wasStockOut && ! $nowStockOut) {
+                // Dikembalikan normal, diganti buku fisik, dibatalkan, atau kembali ke booked
+                $loan->book?->increment('stok');
+            } elseif (! $wasStockOut && $nowStockOut) {
                 if ($loan->book && $loan->book->stok > 0) {
                     $loan->book->decrement('stok');
                 }
@@ -324,6 +372,89 @@ class Loan extends Model
         }
 
         return 0;
+    }
+
+    /**
+     * Apakah pengembalian ini menambah kembali stok buku (kembali normal atau ganti buku fisik).
+     */
+    public function restoresBookStock(): bool
+    {
+        return ! $this->is_lost || $this->lost_compensation_type === self::LOST_COMPENSATION_REPLACE_BOOK;
+    }
+
+    /**
+     * Nominal efektif denda keterlambatan (terpisah dari denda ganti buku).
+     */
+    public function getEffectiveLateFineAmount(): int
+    {
+        if ((int) $this->late_fine_amount > 0) {
+            return (int) $this->late_fine_amount;
+        }
+
+        if (! $this->is_lost && (int) $this->fine_amount > 0) {
+            return (int) $this->fine_amount;
+        }
+
+        return 0;
+    }
+
+    /**
+     * Nominal efektif denda ganti buku / kehilangan (terpisah dari denda keterlambatan).
+     */
+    public function getEffectiveLostFineAmount(): int
+    {
+        if ($this->is_lost && $this->lost_compensation_type === self::LOST_COMPENSATION_REPLACE_BOOK) {
+            return 0;
+        }
+
+        if ((int) $this->lost_fine_amount > 0) {
+            return (int) $this->lost_fine_amount;
+        }
+
+        if ($this->is_lost && (int) $this->late_fine_amount === 0 && (int) $this->fine_amount > 0) {
+            return (int) $this->fine_amount;
+        }
+
+        return 0;
+    }
+
+    /**
+     * Label singkat metode penyelesaian kehilangan buku: Ganti Buku vs Denda.
+     */
+    public function getLostCompensationLabel(): string
+    {
+        if (! $this->is_lost) {
+            return $this->getEffectiveLateFineAmount() > 0 ? 'Denda Keterlambatan' : '-';
+        }
+
+        return $this->lost_compensation_type === self::LOST_COMPENSATION_REPLACE_BOOK
+            ? 'Ganti Buku'
+            : 'Denda';
+    }
+
+    /**
+     * Keterangan lengkap denda & penggantian untuk tabel maupun laporan Excel.
+     */
+    public function getFineDescriptionLabel(): string
+    {
+        $late = $this->getEffectiveLateFineAmount();
+        $lost = $this->getEffectiveLostFineAmount();
+
+        if (! $this->is_lost) {
+            return $late > 0 ? 'Denda Keterlambatan Pengembalian' : 'Tidak Ada Denda';
+        }
+
+        if ($this->lost_compensation_type === self::LOST_COMPENSATION_REPLACE_BOOK) {
+            return ($late > 0 || $this->wasReturnedLate())
+                ? 'Terlambat (Denda) & Buku Hilang (Ganti Buku)'
+                : 'Buku Hilang (Ganti Buku Fisik)';
+        }
+
+        if ($late > 0 && $lost > 0) {
+            return 'Denda Keterlambatan & Denda Ganti Buku (Hilang)';
+        }
+
+        return 'Denda Ganti Buku (Hilang)';
     }
 
     /**

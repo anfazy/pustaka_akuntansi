@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\BookResource\Pages;
+use App\Filament\Support\ProtectedDeleteAction;
 use App\Models\Book;
 use App\Models\BookCover;
 use App\Models\Category;
@@ -15,7 +16,6 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -603,56 +603,25 @@ class BookResource extends Resource
                     ->label('Lihat'),
                 Tables\Actions\EditAction::make()
                     ->label('Ubah'),
-                Tables\Actions\DeleteAction::make()
-                    ->label('Hapus')
-                    ->disabled(fn (Book $record): bool => ($record->active_loans_count ?? $record->activeLoans()->count()) > 0)
-                    ->tooltip(fn (Book $record): ?string => (($record->active_loans_count ?? $record->activeLoans()->count()) > 0) ? 'Buku sedang dipinjam dan tidak dapat dihapus' : null)
-                    ->before(function (Tables\Actions\DeleteAction $action, Book $record): void {
-                        if ($record->activeLoans()->exists()) {
-                            Notification::make()
-                                ->title('Buku Sedang Dipinjam')
-                                ->body("Buku \"{$record->judul}\" tidak dapat dihapus karena masih dalam status peminjaman aktif.")
-                                ->danger()
-                                ->send();
-
-                            $action->cancel();
-                        }
-                    }),
+                ProtectedDeleteAction::configure(
+                    Tables\Actions\DeleteAction::make(),
+                    fn (Book $record): bool => $record->hasActiveLoanObligations(),
+                    'Buku Tidak Dapat Dihapus',
+                    fn (Book $record): string => "Buku \"{$record->judul}\" tidak dapat dihapus karena masih dalam status peminjaman atau booking aktif. Selesaikan pengembalian atau pembatalan terlebih dahulu.",
+                    'Hapus Buku',
+                    'Apakah kamu yakin ingin menghapus buku ini?',
+                ),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make()
-                        ->label('Hapus Terpilih')
-                        ->action(function (Collection $records): void {
-                            $deleted = 0;
-                            $blocked = 0;
-
-                            foreach ($records as $record) {
-                                if ($record->activeLoans()->exists()) {
-                                    $blocked++;
-
-                                    continue;
-                                }
-
-                                if ($record->delete()) {
-                                    $deleted++;
-                                }
-                            }
-
-                            if ($blocked > 0) {
-                                Notification::make()
-                                    ->title("{$blocked} Buku Tidak Dapat Dihapus")
-                                    ->body('Buku yang sedang dalam status dipinjam tidak boleh dihapus.'.($deleted > 0 ? " {$deleted} buku lainnya berhasil dihapus." : ''))
-                                    ->warning()
-                                    ->send();
-                            } else {
-                                Notification::make()
-                                    ->title('Buku Berhasil Dihapus')
-                                    ->body("{$deleted} buku terpilih berhasil dihapus.")
-                                    ->success()
-                                    ->send();
-                            }
-                        }),
+                    ProtectedDeleteAction::configureBulk(
+                        Tables\Actions\DeleteBulkAction::make(),
+                        fn (Book $record): bool => $record->hasActiveLoanObligations(),
+                        'Buku',
+                        'yang sedang dalam status dipinjam atau booking aktif tidak boleh dihapus.',
+                        'Hapus Buku Terpilih',
+                        'Apakah kamu yakin ingin menghapus buku yang dipilih?',
+                    ),
                 ]),
             ]);
     }

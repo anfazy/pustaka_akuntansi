@@ -87,10 +87,10 @@ class ListLoans extends ListRecords
                     Select::make('periode')
                         ->label('Pilih Periode Laporan Denda')
                         ->options([
-                            'hari_ini' => 'Per Hari (Hari Ini - ' . now()->format('d M Y') . ')',
+                            'hari_ini' => 'Per Hari (Hari Ini - '.now()->format('d M Y').')',
                             'minggu_ini' => 'Per Minggu (Minggu Ini)',
-                            'bulan_ini' => 'Per Bulan (' . now()->translatedFormat('F Y') . ')',
-                            'tahun_ini' => 'Per Tahun (' . now()->year . ')',
+                            'bulan_ini' => 'Per Bulan ('.now()->translatedFormat('F Y').')',
+                            'tahun_ini' => 'Per Tahun ('.now()->year.')',
                             'semua' => 'Semua Riwayat Denda',
                         ])
                         ->default('bulan_ini')
@@ -99,10 +99,10 @@ class ListLoans extends ListRecords
                 ->action(function (array $data): StreamedResponse {
                     $periode = $data['periode'];
                     $labelPeriode = match ($periode) {
-                        'hari_ini' => 'harian-' . now()->format('Y-m-d'),
-                        'minggu_ini' => 'mingguan-' . now()->startOfWeek()->format('Y-m-d'),
-                        'bulan_ini' => 'bulanan-' . now()->format('Y-m'),
-                        'tahun_ini' => 'tahunan-' . now()->year,
+                        'hari_ini' => 'harian-'.now()->format('Y-m-d'),
+                        'minggu_ini' => 'mingguan-'.now()->startOfWeek()->format('Y-m-d'),
+                        'bulan_ini' => 'bulanan-'.now()->format('Y-m'),
+                        'tahun_ini' => 'tahunan-'.now()->year,
                         default => 'semua-periode',
                     };
 
@@ -110,7 +110,12 @@ class ListLoans extends ListRecords
 
                     $query = Loan::query()
                         ->with(['anggota', 'book'])
-                        ->where('fine_amount', '>', 0);
+                        ->where(function (Builder $q): void {
+                            $q->where('fine_amount', '>', 0)
+                                ->orWhere('late_fine_amount', '>', 0)
+                                ->orWhere('lost_fine_amount', '>', 0)
+                                ->orWhere('is_lost', true);
+                        });
 
                     match ($periode) {
                         'hari_ini' => $query->whereDate('tanggal_kembali', today()),
@@ -124,18 +129,24 @@ class ListLoans extends ListRecords
                     $loans = $query->latest('tanggal_kembali')->get();
 
                     return response()->streamDownload(function () use ($loans, $labelPeriode) {
+                        $totalDendaTelat = 0;
+                        $totalDendaGantiBuku = 0;
                         $totalDenda = 0;
                         $rowsHtml = '';
 
                         foreach ($loans as $index => $loan) {
                             /** @var Loan $loan */
                             $no = $index + 1;
-                            $denda = (int) ($loan->fine_amount ?? 0);
+                            $dendaTelat = $loan->getEffectiveLateFineAmount();
+                            $dendaGantiBuku = $loan->getEffectiveLostFineAmount();
+                            $denda = max((int) ($loan->fine_amount ?? 0), $dendaTelat + $dendaGantiBuku);
+
+                            $totalDendaTelat += $dendaTelat;
+                            $totalDendaGantiBuku += $dendaGantiBuku;
                             $totalDenda += $denda;
 
-                            $keterangan = $loan->is_lost
-                                ? 'Ganti Rugi Buku Hilang'
-                                : 'Denda Keterlambatan Pengembalian';
+                            $jenisPenggantian = e($loan->getLostCompensationLabel());
+                            $keterangan = e($loan->getFineDescriptionLabel());
 
                             $tglTransaksi = e($loan->tanggal_kembali?->format('d/m/Y') ?? $loan->updated_at?->format('d/m/Y') ?? '-');
                             $kodeBooking = e($loan->booking_code ?? '-');
@@ -147,7 +158,11 @@ class ListLoans extends ListRecords
                             $tglPinjam = e($loan->tanggal_pinjam?->format('d/m/Y') ?? '-');
                             $jatuhTempo = e($loan->jatuh_tempo?->format('d/m/Y') ?? '-');
                             $tglKembali = e($loan->tanggal_kembali?->format('d/m/Y') ?? '-');
-                            $dendaFormat = 'Rp ' . number_format($denda, 0, ',', '.');
+                            $dendaTelatFormat = 'Rp '.number_format($dendaTelat, 0, ',', '.');
+                            $dendaGantiBukuFormat = ($loan->is_lost && $loan->lost_compensation_type === Loan::LOST_COMPENSATION_REPLACE_BOOK)
+                                ? 'Diganti Buku'
+                                : 'Rp '.number_format($dendaGantiBuku, 0, ',', '.');
+                            $dendaFormat = 'Rp '.number_format($denda, 0, ',', '.');
 
                             $rowsHtml .= <<<HTML
 <tr>
@@ -162,13 +177,18 @@ class ListLoans extends ListRecords
     <td style="border:1px solid #999; text-align:center;">{$tglPinjam}</td>
     <td style="border:1px solid #999; text-align:center;">{$jatuhTempo}</td>
     <td style="border:1px solid #999; text-align:center;">{$tglKembali}</td>
+    <td style="border:1px solid #999; text-align:center;">{$jenisPenggantian}</td>
     <td style="border:1px solid #999;">{$keterangan}</td>
+    <td style="border:1px solid #999; text-align:right;">{$dendaTelatFormat}</td>
+    <td style="border:1px solid #999; text-align:right;">{$dendaGantiBukuFormat}</td>
     <td style="border:1px solid #999; text-align:right; font-weight:bold;">{$dendaFormat}</td>
 </tr>
 HTML;
                         }
 
-                        $totalFormat = 'Rp ' . number_format($totalDenda, 0, ',', '.');
+                        $totalTelatFormat = 'Rp '.number_format($totalDendaTelat, 0, ',', '.');
+                        $totalGantiBukuFormat = 'Rp '.number_format($totalDendaGantiBuku, 0, ',', '.');
+                        $totalFormat = 'Rp '.number_format($totalDenda, 0, ',', '.');
                         $tanggalCetak = now()->format('d/m/Y H:i');
                         $periodeUpper = strtoupper($labelPeriode);
 
@@ -178,17 +198,17 @@ HTML;
 <body>
     <table>
         <tr>
-            <td colspan="13" style="font-size:14pt; font-weight:bold;">LAPORAN KEUANGAN DENDA PERPUSTAKAAN JURUSAN AKUNTANSI</td>
+            <td colspan="16" style="font-size:14pt; font-weight:bold;">LAPORAN KEUANGAN DENDA PERPUSTAKAAN JURUSAN AKUNTANSI</td>
         </tr>
         <tr>
             <td colspan="2"><strong>Periode Laporan:</strong></td>
-            <td colspan="11">{$periodeUpper}</td>
+            <td colspan="14">{$periodeUpper}</td>
         </tr>
         <tr>
             <td colspan="2"><strong>Tanggal Cetak:</strong></td>
-            <td colspan="11">{$tanggalCetak}</td>
+            <td colspan="14">{$tanggalCetak}</td>
         </tr>
-        <tr><td colspan="13"></td></tr>
+        <tr><td colspan="16"></td></tr>
         <thead>
             <tr style="background-color:#065F46; color:#FFFFFF; font-weight:bold; text-align:center;">
                 <th style="border:1px solid #000; padding:6px;">No</th>
@@ -202,14 +222,19 @@ HTML;
                 <th style="border:1px solid #000; padding:6px;">Tanggal Pinjam</th>
                 <th style="border:1px solid #000; padding:6px;">Jatuh Tempo</th>
                 <th style="border:1px solid #000; padding:6px;">Tanggal Kembali</th>
+                <th style="border:1px solid #000; padding:6px;">Metode (Ganti Buku / Denda)</th>
                 <th style="border:1px solid #000; padding:6px;">Keterangan Denda</th>
-                <th style="border:1px solid #000; padding:6px;">Nominal Denda</th>
+                <th style="border:1px solid #000; padding:6px;">Denda Keterlambatan</th>
+                <th style="border:1px solid #000; padding:6px;">Denda Ganti Buku</th>
+                <th style="border:1px solid #000; padding:6px;">Total Denda</th>
             </tr>
         </thead>
         <tbody>
             {$rowsHtml}
             <tr style="background-color:#FEF3C7; font-weight:bold;">
-                <td colspan="12" style="border:1px solid #000; text-align:right; padding:6px;">TOTAL PEMASUKAN DENDA</td>
+                <td colspan="13" style="border:1px solid #000; text-align:right; padding:6px;">TOTAL PEMASUKAN DENDA</td>
+                <td style="border:1px solid #000; text-align:right; padding:6px;">{$totalTelatFormat}</td>
+                <td style="border:1px solid #000; text-align:right; padding:6px;">{$totalGantiBukuFormat}</td>
                 <td style="border:1px solid #000; text-align:right; padding:6px;">{$totalFormat}</td>
             </tr>
         </tbody>
@@ -228,7 +253,7 @@ HTML;
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('success')
                 ->action(function (): StreamedResponse {
-                    $fileName = 'laporan-sirkulasi-perpustakaan-akuntansi-' . now()->format('Y-m-d_His') . '.xls';
+                    $fileName = 'laporan-sirkulasi-perpustakaan-akuntansi-'.now()->format('Y-m-d_His').'.xls';
 
                     $loans = $this->getFilteredTableQuery()
                         ->with(['anggota', 'book'])
@@ -263,7 +288,12 @@ HTML;
                             $jatuhTempo = e(in_array($loan->status, ['booked', 'dibatalkan']) ? '-' : ($loan->jatuh_tempo?->format('d/m/Y') ?? '-'));
                             $tglKembali = e($loan->tanggal_kembali?->format('d/m/Y') ?? '-');
                             $hilang = $loan->is_lost ? 'Ya' : 'Tidak';
-                            $denda = 'Rp ' . number_format((int) ($loan->fine_amount ?? 0), 0, ',', '.');
+                            $keteranganPenggantian = e($loan->getLostCompensationLabel());
+                            $dendaTelat = 'Rp '.number_format($loan->getEffectiveLateFineAmount(), 0, ',', '.');
+                            $dendaGantiBuku = ($loan->is_lost && $loan->lost_compensation_type === Loan::LOST_COMPENSATION_REPLACE_BOOK)
+                                ? 'Diganti Buku'
+                                : 'Rp '.number_format($loan->getEffectiveLostFineAmount(), 0, ',', '.');
+                            $denda = 'Rp '.number_format((int) ($loan->fine_amount ?? 0), 0, ',', '.');
 
                             $rowsHtml .= <<<HTML
 <tr>
@@ -282,6 +312,9 @@ HTML;
     <td style="border:1px solid #999; text-align:center;">{$tglKembali}</td>
     <td style="border:1px solid #999; text-align:center;">{$statusLabel}</td>
     <td style="border:1px solid #999; text-align:center;">{$hilang}</td>
+    <td style="border:1px solid #999; text-align:center;">{$keteranganPenggantian}</td>
+    <td style="border:1px solid #999; text-align:right;">{$dendaTelat}</td>
+    <td style="border:1px solid #999; text-align:right;">{$dendaGantiBuku}</td>
     <td style="border:1px solid #999; text-align:right;">{$denda}</td>
 </tr>
 HTML;
@@ -295,13 +328,13 @@ HTML;
 <body>
     <table>
         <tr>
-            <td colspan="16" style="font-size:14pt; font-weight:bold;">LAPORAN SIRKULASI PEMINJAMAN & PENGEMBALIAN PERPUSTAKAAN JURUSAN AKUNTANSI</td>
+            <td colspan="19" style="font-size:14pt; font-weight:bold;">LAPORAN SIRKULASI PEMINJAMAN & PENGEMBALIAN PERPUSTAKAAN JURUSAN AKUNTANSI</td>
         </tr>
         <tr>
             <td colspan="2"><strong>Tanggal Cetak:</strong></td>
-            <td colspan="14">{$tanggalCetak}</td>
+            <td colspan="17">{$tanggalCetak}</td>
         </tr>
-        <tr><td colspan="16"></td></tr>
+        <tr><td colspan="19"></td></tr>
         <thead>
             <tr style="background-color:#065F46; color:#FFFFFF; font-weight:bold; text-align:center;">
                 <th style="border:1px solid #000; padding:6px;">No</th>
@@ -319,7 +352,10 @@ HTML;
                 <th style="border:1px solid #000; padding:6px;">Tanggal Kembali</th>
                 <th style="border:1px solid #000; padding:6px;">Status</th>
                 <th style="border:1px solid #000; padding:6px;">Buku Hilang</th>
-                <th style="border:1px solid #000; padding:6px;">Nominal Denda</th>
+                <th style="border:1px solid #000; padding:6px;">Keterangan (Ganti Buku / Denda)</th>
+                <th style="border:1px solid #000; padding:6px;">Denda Keterlambatan</th>
+                <th style="border:1px solid #000; padding:6px;">Denda Ganti Buku</th>
+                <th style="border:1px solid #000; padding:6px;">Total Nominal Denda</th>
             </tr>
         </thead>
         <tbody>

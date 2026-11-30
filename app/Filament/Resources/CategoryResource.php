@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\CategoryResource\Pages;
+use App\Filament\Support\ProtectedDeleteAction;
 use App\Models\Category;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -68,12 +69,27 @@ class CategoryResource extends Resource
                 //
             ])
             ->actions([
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                Tables\Actions\EditAction::make()
+                    ->label('Ubah'),
+                ProtectedDeleteAction::configure(
+                    Tables\Actions\DeleteAction::make(),
+                    fn (Category $record): bool => $record->books()->exists(),
+                    'Kategori Tidak Dapat Dihapus',
+                    fn (Category $record): string => "Kategori \"{$record->nama}\" tidak dapat dihapus karena masih digunakan oleh buku yang terdaftar.",
+                    'Hapus Kategori',
+                    'Apakah kamu yakin ingin menghapus kategori ini?',
+                ),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    ProtectedDeleteAction::configureBulk(
+                        Tables\Actions\DeleteBulkAction::make(),
+                        fn (Category $record): bool => $record->books()->exists(),
+                        'Kategori',
+                        'yang masih memiliki buku terdaftar tidak boleh dihapus.',
+                        'Hapus Kategori Terpilih',
+                        'Apakah kamu yakin ingin menghapus kategori yang dipilih?',
+                    ),
                 ]),
             ]);
     }

@@ -2087,34 +2087,6 @@
             }
         }
 
-        function renderQrCode(canvasId, value) {
-            const draw = function() {
-                const canvas = document.getElementById(canvasId);
-                if (!canvas || typeof window.QRious === 'undefined') return;
-                try {
-                    new QRious({
-                        element: canvas,
-                        value: value,
-                        size: 160,
-                        backgroundAlpha: 0,
-                        foreground: '#0f172a'
-                    });
-                } catch (e) { console.error(e); }
-            };
-            if (typeof window.QRious === 'undefined') {
-                let s = document.getElementById('qrious-cdn-lib');
-                if (!s) {
-                    s = document.createElement('script');
-                    s.id = 'qrious-cdn-lib';
-                    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js';
-                    document.head.appendChild(s);
-                }
-                s.addEventListener('load', draw);
-            } else {
-                draw();
-            }
-        }
-
         function initCurrentPage(isSoftSwap) {
             currentSpotlightIdx = 0;
             resetSpotlightAuto();

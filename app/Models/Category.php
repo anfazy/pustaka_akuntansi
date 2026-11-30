@@ -17,6 +17,13 @@ class Category extends Model
         'slug',
     ];
 
+    protected static function booted(): void
+    {
+        static::deleting(function (Category $category): bool {
+            return ! $category->books()->exists();
+        });
+    }
+
     /**
      * Get all books belonging to this category.
      */
