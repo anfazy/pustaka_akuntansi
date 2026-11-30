@@ -607,16 +607,17 @@ class LoanAndBookEnhancementTest extends TestCase
     public function test_riwayat_distinguishes_lost_vs_late_and_borrowed_book_cannot_be_deleted(): void
     {
         $student = $this->createActiveStudent('4.41.24.0.99', 'mhs99@mhs.polines.ac.id');
-        $bookLost = Book::factory()->create(['judul' => 'Buku Hilang Uji']);
+        $bookLostOnTime = Book::factory()->create(['judul' => 'Buku Hilang Tepat Uji']);
+        $bookLostAndLate = Book::factory()->create(['judul' => 'Buku Hilang Telat Uji']);
         $bookLate = Book::factory()->create(['judul' => 'Buku Telat Uji']);
         $bookBorrowed = Book::factory()->create(['judul' => 'Buku Sedang Dipinjam Uji', 'stok' => 2]);
 
         Loan::create([
             'anggota_id' => $student->id,
             'member_nim' => $student->nim_no_anggota,
-            'book_id' => $bookLost->id,
-            'tanggal_pinjam' => now()->subDays(10),
-            'jatuh_tempo' => now()->subDays(2),
+            'book_id' => $bookLostOnTime->id,
+            'tanggal_pinjam' => now(),
+            'jatuh_tempo' => now()->addWeekdays(7),
             'tanggal_kembali' => now(),
             'status' => 'dikembalikan',
             'is_lost' => true,
@@ -626,13 +627,25 @@ class LoanAndBookEnhancementTest extends TestCase
         Loan::create([
             'anggota_id' => $student->id,
             'member_nim' => $student->nim_no_anggota,
+            'book_id' => $bookLostAndLate->id,
+            'tanggal_pinjam' => now()->subWeekdays(10),
+            'jatuh_tempo' => now()->subWeekdays(3),
+            'tanggal_kembali' => now(),
+            'status' => 'dikembalikan',
+            'is_lost' => true,
+            'fine_amount' => 400,
+        ]);
+
+        Loan::create([
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
             'book_id' => $bookLate->id,
-            'tanggal_pinjam' => now()->subDays(10),
-            'jatuh_tempo' => now()->subDays(2),
+            'tanggal_pinjam' => now()->subWeekdays(10),
+            'jatuh_tempo' => now()->subWeekdays(3),
             'tanggal_kembali' => now(),
             'status' => 'dikembalikan',
             'is_lost' => false,
-            'fine_amount' => 400,
+            'fine_amount' => 600,
         ]);
 
         $activeLoan = Loan::create([
@@ -649,13 +662,22 @@ class LoanAndBookEnhancementTest extends TestCase
             ->get(route('riwayat'))
             ->assertOk()
             ->assertSee('Buku Hilang • Ganti Rugi Rp 150.000')
-            ->assertSee('Terlambat • Denda Lunas Rp 400');
+            ->assertSee('Buku Hilang • Ganti Rugi Rp 400')
+            ->assertSee('Terlambat • Denda Lunas Rp 600');
 
         $this->withSession(['student_id' => $student->id])
             ->get(route('riwayat', ['status' => 'hilang']))
             ->assertOk()
-            ->assertSee('Buku Hilang Uji')
+            ->assertSee('Buku Hilang Tepat Uji')
+            ->assertSee('Buku Hilang Telat Uji')
             ->assertDontSee('Buku Telat Uji');
+
+        $this->withSession(['student_id' => $student->id])
+            ->get(route('riwayat', ['status' => 'terlambat']))
+            ->assertOk()
+            ->assertSee('Buku Hilang Telat Uji')
+            ->assertSee('Buku Telat Uji')
+            ->assertDontSee('Buku Hilang Tepat Uji');
 
         $this->assertFalse((bool) $bookBorrowed->delete());
         $this->assertDatabaseHas('books', ['id' => $bookBorrowed->id]);

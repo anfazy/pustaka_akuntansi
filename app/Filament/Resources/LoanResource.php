@@ -535,62 +535,35 @@ class LoanResource extends Resource
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(function (string $state, Loan $record): string {
+                    ->state(function (Loan $record): array|string {
                         if ($record->is_lost) {
-                            return 'Buku Hilang';
-                        }
-                        if ($state === 'booked') {
-                            return 'Booking Masuk';
-                        }
-                        if ($state === 'dibatalkan') {
-                            return 'Dibatalkan';
-                        }
-                        if ($state === 'dikembalikan') {
-                            return 'Dikembalikan';
-                        }
-                        if ($record->isOverdue() || $state === 'terlambat') {
-                            return 'Terlambat';
+                            return $record->wasReturnedLate()
+                                ? ['Terlambat', 'Buku Hilang']
+                                : 'Buku Hilang';
                         }
 
-                        return 'Dipinjam';
+                        return match (true) {
+                            $record->status === 'booked' => 'Booking Masuk',
+                            $record->status === 'dibatalkan' => 'Dibatalkan',
+                            $record->status === 'dikembalikan' => 'Dikembalikan',
+                            $record->isOverdue() || $record->status === 'terlambat' => 'Terlambat',
+                            default => 'Dipinjam',
+                        };
                     })
-                    ->color(function (string $state, Loan $record): string {
-                        if ($record->is_lost) {
-                            return 'danger';
-                        }
-                        if ($state === 'booked') {
-                            return 'info';
-                        }
-                        if ($state === 'dibatalkan') {
-                            return 'gray';
-                        }
-                        if ($state === 'dikembalikan') {
-                            return 'success';
-                        }
-                        if ($record->isOverdue() || $state === 'terlambat') {
-                            return 'danger';
-                        }
-
-                        return 'warning';
+                    ->color(fn (string $state): string => match ($state) {
+                        'Buku Hilang', 'Terlambat' => 'danger',
+                        'Booking Masuk' => 'info',
+                        'Dibatalkan' => 'gray',
+                        'Dikembalikan' => 'success',
+                        default => 'warning',
                     })
-                    ->icon(function (string $state, Loan $record): string {
-                        if ($record->is_lost) {
-                            return 'heroicon-m-x-circle';
-                        }
-                        if ($state === 'booked') {
-                            return 'heroicon-m-ticket';
-                        }
-                        if ($state === 'dibatalkan') {
-                            return 'heroicon-m-no-symbol';
-                        }
-                        if ($state === 'dikembalikan') {
-                            return 'heroicon-m-check-circle';
-                        }
-                        if ($record->isOverdue() || $state === 'terlambat') {
-                            return 'heroicon-m-exclamation-triangle';
-                        }
-
-                        return 'heroicon-m-clock';
+                    ->icon(fn (string $state): string => match ($state) {
+                        'Buku Hilang' => 'heroicon-m-x-circle',
+                        'Booking Masuk' => 'heroicon-m-ticket',
+                        'Dibatalkan' => 'heroicon-m-no-symbol',
+                        'Dikembalikan' => 'heroicon-m-check-circle',
+                        'Terlambat' => 'heroicon-m-exclamation-triangle',
+                        default => 'heroicon-m-clock',
                     })
                     ->sortable(),
 

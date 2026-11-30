@@ -692,7 +692,18 @@ class UserPortalController extends Controller
         if ($filter === 'tepat') {
             $query->where('is_lost', false)->where('fine_amount', '<=', 0);
         } elseif ($filter === 'terlambat') {
-            $query->where('is_lost', false)->where('fine_amount', '>', 0);
+            $lateLostIds = (clone $query)->with('book.category')
+                ->where('is_lost', true)
+                ->get()
+                ->filter(fn (Loan $loan): bool => $loan->wasReturnedLate())
+                ->pluck('id');
+
+            $query->where(function ($q) use ($lateLostIds) {
+                $q->where(fn ($sub) => $sub->where('is_lost', false)->where('fine_amount', '>', 0));
+                if ($lateLostIds->isNotEmpty()) {
+                    $q->orWhereIn('id', $lateLostIds);
+                }
+            });
         } elseif ($filter === 'hilang') {
             $query->where('is_lost', true);
         }

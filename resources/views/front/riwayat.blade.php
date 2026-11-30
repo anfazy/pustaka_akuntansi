@@ -58,7 +58,8 @@
                             @php
                                 $coverUrl = $loan->book?->cover_url;
                                 $artIndex = abs(crc32($loan->book?->judul ?? 'buku')) % 6;
-                                $isLate = $loan->fine_amount > 0;
+                                $isLost = (bool) $loan->is_lost;
+                                $isLate = $isLost ? $loan->wasReturnedLate() : ($loan->fine_amount > 0);
                             @endphp
                             <tr class="transition-colors hover:bg-white/40 dark:hover:bg-white/5">
                                 <!-- Book Info -->
@@ -90,7 +91,16 @@
 
                                 <!-- Status Badge -->
                                 <td class="py-4">
-                                    @if($loan->is_lost)
+                                    @if($isLost && $isLate)
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="inline-flex items-center rounded-full bg-rose-100 dark:bg-rose-500/20 px-3 py-1 text-xs font-semibold text-rose-800 dark:text-rose-300">
+                                                Terlambat
+                                            </span>
+                                            <span class="inline-flex items-center rounded-full bg-amber-100 dark:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                                Buku Hilang{{ $loan->fine_amount > 0 ? ' • Ganti Rugi Rp ' . number_format($loan->fine_amount, 0, ',', '.') : '' }}
+                                            </span>
+                                        </div>
+                                    @elseif($isLost)
                                         <span class="inline-flex items-center rounded-full bg-amber-100 dark:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
                                             Buku Hilang{{ $loan->fine_amount > 0 ? ' • Ganti Rugi Rp ' . number_format($loan->fine_amount, 0, ',', '.') : '' }}
                                         </span>

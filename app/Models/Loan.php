@@ -274,6 +274,11 @@ class Loan extends Model
         return $overdueWeekdays;
     }
 
+    public function wasReturnedLate(): bool
+    {
+        return $this->calculateOverdueWeekdays() > 0;
+    }
+
     /**
      * Denda keterlambatan:
      * - TA / Skripsi: Rp 300 / hari kerja
