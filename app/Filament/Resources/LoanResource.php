@@ -13,6 +13,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\HtmlString;
 
@@ -862,11 +863,35 @@ class LoanResource extends Resource
                     }),
 
                 Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+
+                // 6. Tombol Hapus (Hanya muncul jika status adalah 'dibatalkan')
+                Tables\Actions\DeleteAction::make()
+                    ->modalHeading(fn (Loan $record): string => "Hapus Riwayat Dibatalkan ({$record->booking_code})")
+                    ->modalDescription('Apakah Anda yakin ingin menghapus riwayat transaksi yang dibatalkan ini secara permanen?')
+                    ->visible(fn (Loan $record): bool => $record->status === 'dibatalkan'),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->label('Hapus yang Dibatalkan')
+                        ->modalHeading('Hapus Transaksi Dibatalkan')
+                        ->modalDescription('Hanya transaksi berstatus Dibatalkan yang akan dihapus. Transaksi dengan status lain akan dilewati otomatis.')
+                        ->action(function (Collection $records): void {
+                            $deletedCount = 0;
+
+                            $records
+                                ->filter(fn (Loan $record): bool => $record->status === 'dibatalkan')
+                                ->each(function (Loan $record) use (&$deletedCount): void {
+                                    if ($record->delete()) {
+                                        $deletedCount++;
+                                    }
+                                });
+
+                            Notification::make()
+                                ->title("{$deletedCount} transaksi dibatalkan berhasil dihapus")
+                                ->success()
+                                ->send();
+                        }),
                 ]),
             ]);
     }

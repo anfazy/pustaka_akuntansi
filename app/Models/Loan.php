@@ -125,7 +125,12 @@ class Loan extends Model
             }
         });
 
-        // 3. Jika data peminjaman aktif dihapus: kembalikan stok buku jika tidak hilang
+        // 3. Pengaman: hanya izinkan penghapusan jika status transaksi adalah 'dibatalkan'
+        static::deleting(function (Loan $loan): bool {
+            return $loan->status === 'dibatalkan';
+        });
+
+        // 4. Jika data peminjaman aktif dihapus: kembalikan stok buku jika tidak hilang
         static::deleted(function (Loan $loan): void {
             if (in_array($loan->status, ['dipinjam', 'terlambat']) && ! $loan->is_lost) {
                 $loan->book?->increment('stok');
@@ -134,11 +139,12 @@ class Loan extends Model
     }
 
     /**
-     * Menghasilkan nomor urut transaksi & booking berikutnya mulai dari AKT-0001, AKT-0002, dst.
+     * Menghasilkan nomor urut transaksi & booking yang selalu maju berdasarkan ID database.
+     * Meskipun transaksi terakhir dibatalkan dan dihapus, nomor tidak akan pernah dipakai ulang.
      */
     public static function generateNextSequentialCode(): string
     {
-        $maxNumber = 0;
+        $maxCodeNumber = 0;
 
         $existingCodes = static::whereNotNull('booking_code')
             ->pluck('booking_code');
@@ -146,13 +152,15 @@ class Loan extends Model
         foreach ($existingCodes as $code) {
             if (preg_match('/^AKT-(\d+)$/i', (string) $code, $matches)) {
                 $num = (int) $matches[1];
-                if ($num > $maxNumber) {
-                    $maxNumber = $num;
+                if ($num > $maxCodeNumber) {
+                    $maxCodeNumber = $num;
                 }
             }
         }
 
-        $nextNumber = $maxNumber + 1;
+        // Ambil juga ID terbesar di tabel loans (auto-increment tidak turun meski baris dihapus)
+        $maxId = (int) static::max('id');
+        $nextNumber = max($maxCodeNumber, $maxId) + 1;
 
         do {
             $candidate = 'AKT-'.str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
