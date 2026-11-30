@@ -7,6 +7,8 @@ use App\Filament\Resources\AnggotaResource\Pages\EditAnggota;
 use App\Filament\Resources\AnggotaResource\Pages\ListAnggota;
 use App\Filament\Resources\BookResource\Pages\EditBook;
 use App\Filament\Resources\BookResource\Pages\ListBooks;
+use App\Filament\Resources\CategoryResource\Pages\EditCategory;
+use App\Filament\Resources\CategoryResource\Pages\ListCategories;
 use App\Filament\Resources\LoanResource\Pages\ListLoans;
 use App\Models\Anggota;
 use App\Models\Book;
@@ -798,13 +800,22 @@ class LoanAndBookEnhancementTest extends TestCase
         $this->assertFalse((bool) $memberWithLoan->delete());
         $this->assertDatabaseHas('anggotas', ['id' => $memberWithLoan->id]);
 
-        // Row DeleteAction and EditAnggota DeleteAction are disabled when active obligation exists
+        // Row DeleteAction and EditAnggota DeleteAction remain clickable and open a warning instead of being disabled
         Livewire::test(ListAnggota::class)
-            ->assertTableActionDisabled('delete', $memberWithLoan)
-            ->assertTableActionEnabled('delete', $memberFree);
+            ->assertTableActionEnabled('delete', $memberWithLoan)
+            ->assertTableActionEnabled('delete', $memberFree)
+            ->mountTableAction('delete', $memberWithLoan)
+            ->assertSee('Anggota Tidak Dapat Dihapus')
+            ->assertSee('Selesaikan transaksi peminjaman terlebih dahulu.')
+            ->callTableAction('delete', $memberWithLoan)
+            ->assertNotified();
+
+        $this->assertDatabaseHas('anggotas', ['id' => $memberWithLoan->id]);
 
         Livewire::test(EditAnggota::class, ['record' => $memberWithLoan->getRouteKey()])
-            ->assertActionDisabled('delete');
+            ->assertActionEnabled('delete')
+            ->mountAction('delete')
+            ->assertSee('Anggota Tidak Dapat Dihapus');
 
         // Bulk delete skips members with active loan obligations and deletes only eligible ones
         Livewire::test(ListAnggota::class)
@@ -835,5 +846,80 @@ class LoanAndBookEnhancementTest extends TestCase
             ->callTableAction('delete', $memberWithLoan);
 
         $this->assertDatabaseMissing('anggotas', ['id' => $memberWithLoan->id]);
+    }
+
+    public function test_borrowed_book_and_populated_category_delete_buttons_remain_clickable_with_warning(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        $categoryWithBooks = Category::firstOrCreate(['slug' => 'pelajaran'], ['nama' => 'Pelajaran']);
+        $emptyCategory = Category::firstOrCreate(['slug' => 'kategori-kosong'], ['nama' => 'Kategori Kosong']);
+
+        $book = Book::create([
+            'category_id' => $categoryWithBooks->id,
+            'collection_type' => 'umum',
+            'judul' => 'Audit Keuangan Uji',
+            'penulis' => 'Penulis Audit',
+            'penerbit' => 'Penerbit Audit',
+            'tahun_terbit' => 2025,
+            'stok' => 2,
+        ]);
+
+        $student = $this->createActiveStudent('4.41.24.0.73', 'mhs73@mhs.polines.ac.id');
+
+        $loan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+
+        // Book delete button is clickable, warns when mounted, and blocks deletion
+        Livewire::test(ListBooks::class)
+            ->assertTableActionEnabled('delete', $book)
+            ->mountTableAction('delete', $book)
+            ->assertSee('Buku Tidak Dapat Dihapus')
+            ->assertSee('masih dalam status peminjaman atau booking aktif')
+            ->callTableAction('delete', $book)
+            ->assertNotified();
+
+        $this->assertDatabaseHas('books', ['id' => $book->id]);
+
+        Livewire::test(EditBook::class, ['record' => $book->getRouteKey()])
+            ->assertActionEnabled('delete')
+            ->mountAction('delete')
+            ->assertSee('Buku Tidak Dapat Dihapus');
+
+        // Category with books delete button is clickable, warns when mounted, and blocks deletion
+        Livewire::test(ListCategories::class)
+            ->assertTableActionEnabled('delete', $categoryWithBooks)
+            ->mountTableAction('delete', $categoryWithBooks)
+            ->assertSee('Kategori Tidak Dapat Dihapus')
+            ->assertSee('masih digunakan oleh buku yang terdaftar')
+            ->callTableAction('delete', $categoryWithBooks)
+            ->assertNotified();
+
+        $this->assertDatabaseHas('categories', ['id' => $categoryWithBooks->id]);
+
+        Livewire::test(EditCategory::class, ['record' => $categoryWithBooks->getRouteKey()])
+            ->assertActionEnabled('delete')
+            ->mountAction('delete')
+            ->assertSee('Kategori Tidak Dapat Dihapus');
+
+        // Empty category can be deleted
+        Livewire::test(ListCategories::class)
+            ->callTableAction('delete', $emptyCategory);
+
+        $this->assertDatabaseMissing('categories', ['id' => $emptyCategory->id]);
+
+        // Clean up active loan so book becomes deletable
+        $loan->update(['status' => 'dikembalikan', 'tanggal_kembali' => now()->toDateString()]);
+        Livewire::test(ListBooks::class)
+            ->callTableAction('delete', $book);
+
+        $this->assertDatabaseMissing('books', ['id' => $book->id]);
     }
 }

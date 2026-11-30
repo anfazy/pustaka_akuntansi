@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\AnggotaResource\Pages;
+use App\Filament\Support\ProtectedDeleteAction;
 use App\Models\Anggota;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -10,7 +11,6 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Collection;
 
 class AnggotaResource extends Resource
 {
@@ -248,64 +248,25 @@ class AnggotaResource extends Resource
                     }),
                 Tables\Actions\EditAction::make()
                     ->label('Ubah'),
-                Tables\Actions\DeleteAction::make()
-                    ->label('Hapus')
-                    ->modalHeading('Hapus Anggota')
-                    ->modalDescription('Apakah kamu yakin ingin menghapus data anggota ini?')
-                    ->modalSubmitActionLabel('Ya, Hapus')
-                    ->modalCancelActionLabel('Batal')
-                    ->disabled(fn (Anggota $record): bool => ($record->active_loans_count ?? $record->activeLoans()->count()) > 0)
-                    ->tooltip(fn (Anggota $record): ?string => (($record->active_loans_count ?? $record->activeLoans()->count()) > 0) ? 'Anggota masih memiliki tanggungan peminjaman aktif dan tidak dapat dihapus' : null)
-                    ->before(function (Tables\Actions\DeleteAction $action, Anggota $record): void {
-                        if ($record->hasActiveLoanObligations()) {
-                            Notification::make()
-                                ->title('Anggota Masih Memiliki Tanggungan')
-                                ->body("Anggota \"{$record->nama}\" tidak dapat dihapus karena masih memiliki tanggungan booking atau peminjaman buku aktif.")
-                                ->danger()
-                                ->send();
-
-                            $action->cancel();
-                        }
-                    }),
+                ProtectedDeleteAction::configure(
+                    Tables\Actions\DeleteAction::make(),
+                    fn (Anggota $record): bool => $record->hasActiveLoanObligations(),
+                    'Anggota Tidak Dapat Dihapus',
+                    fn (Anggota $record): string => "Anggota \"{$record->nama}\" tidak dapat dihapus karena masih memiliki tanggungan booking atau peminjaman buku aktif. Selesaikan transaksi peminjaman terlebih dahulu.",
+                    'Hapus Anggota',
+                    'Apakah kamu yakin ingin menghapus data anggota ini?',
+                ),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make()
-                        ->label('Hapus Terpilih')
-                        ->modalHeading('Hapus Anggota Terpilih')
-                        ->modalDescription('Apakah kamu yakin ingin menghapus data anggota yang dipilih?')
-                        ->modalSubmitActionLabel('Ya, Hapus')
-                        ->modalCancelActionLabel('Batal')
-                        ->action(function (Collection $records): void {
-                            $deleted = 0;
-                            $blocked = 0;
-
-                            foreach ($records as $record) {
-                                if ($record->hasActiveLoanObligations()) {
-                                    $blocked++;
-
-                                    continue;
-                                }
-
-                                if ($record->delete()) {
-                                    $deleted++;
-                                }
-                            }
-
-                            if ($blocked > 0) {
-                                Notification::make()
-                                    ->title("{$blocked} Anggota Tidak Dapat Dihapus")
-                                    ->body('Anggota yang masih memiliki tanggungan booking atau peminjaman buku aktif tidak boleh dihapus.'.($deleted > 0 ? " {$deleted} anggota lainnya berhasil dihapus." : ''))
-                                    ->warning()
-                                    ->send();
-                            } else {
-                                Notification::make()
-                                    ->title('Anggota Berhasil Dihapus')
-                                    ->body("{$deleted} anggota terpilih berhasil dihapus.")
-                                    ->success()
-                                    ->send();
-                            }
-                        }),
+                    ProtectedDeleteAction::configureBulk(
+                        Tables\Actions\DeleteBulkAction::make(),
+                        fn (Anggota $record): bool => $record->hasActiveLoanObligations(),
+                        'Anggota',
+                        'yang masih memiliki tanggungan booking atau peminjaman buku aktif tidak boleh dihapus.',
+                        'Hapus Anggota Terpilih',
+                        'Apakah kamu yakin ingin menghapus data anggota yang dipilih?',
+                    ),
                 ]),
             ]);
     }

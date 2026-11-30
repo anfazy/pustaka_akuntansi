@@ -3,10 +3,10 @@
 namespace App\Filament\Resources\AnggotaResource\Pages;
 
 use App\Filament\Resources\AnggotaResource;
+use App\Filament\Support\ProtectedDeleteAction;
 use App\Models\Anggota;
 use Filament\Actions;
 use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 
 class EditAnggota extends EditRecord
@@ -16,21 +16,14 @@ class EditAnggota extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            Actions\DeleteAction::make()
-                ->label('Hapus')
-                ->disabled(fn (Anggota $record): bool => $record->hasActiveLoanObligations())
-                ->tooltip(fn (Anggota $record): ?string => $record->hasActiveLoanObligations() ? 'Anggota masih memiliki tanggungan peminjaman aktif dan tidak dapat dihapus' : null)
-                ->before(function (Actions\DeleteAction $action, Anggota $record): void {
-                    if ($record->hasActiveLoanObligations()) {
-                        Notification::make()
-                            ->title('Anggota Masih Memiliki Tanggungan')
-                            ->body("Anggota \"{$record->nama}\" tidak dapat dihapus karena masih memiliki tanggungan booking atau peminjaman buku aktif.")
-                            ->danger()
-                            ->send();
-
-                        $action->cancel();
-                    }
-                }),
+            ProtectedDeleteAction::configure(
+                Actions\DeleteAction::make(),
+                fn (Anggota $record): bool => $record->hasActiveLoanObligations(),
+                'Anggota Tidak Dapat Dihapus',
+                fn (Anggota $record): string => "Anggota \"{$record->nama}\" tidak dapat dihapus karena masih memiliki tanggungan booking atau peminjaman buku aktif. Selesaikan transaksi peminjaman terlebih dahulu.",
+                'Hapus Anggota',
+                'Apakah kamu yakin ingin menghapus data anggota ini?',
+            ),
         ];
     }
 
