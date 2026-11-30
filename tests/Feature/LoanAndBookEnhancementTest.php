@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\AnggotaResource\Pages\CreateAnggota;
+use App\Filament\Resources\AnggotaResource\Pages\EditAnggota;
+use App\Filament\Resources\AnggotaResource\Pages\ListAnggota;
 use App\Filament\Resources\BookResource\Pages\EditBook;
 use App\Filament\Resources\BookResource\Pages\ListBooks;
 use App\Filament\Resources\LoanResource\Pages\ListLoans;
@@ -15,6 +18,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -685,5 +689,79 @@ class LoanAndBookEnhancementTest extends TestCase
         $activeLoan->update(['status' => 'dikembalikan', 'tanggal_kembali' => now()]);
         $this->assertTrue((bool) $bookBorrowed->delete());
         $this->assertDatabaseMissing('books', ['id' => $bookBorrowed->id]);
+    }
+
+    public function test_admin_can_set_password_when_creating_anggota_and_reset_password_via_edit_or_table_action(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        Livewire::test(CreateAnggota::class)
+            ->fillForm([
+                'nim_no_anggota' => '4.41.24.0.88',
+                'nama' => 'Mahasiswa Manual',
+                'program_studi' => 'Komputerisasi Akuntansi (S. Tr)',
+                'kelas' => 'KA-3A',
+                'tahun_angkatan' => 2024,
+                'no_hp' => '081234567888',
+                'email' => 'mhs88@mhs.polines.ac.id',
+                'alamat' => 'Jl. Prof. Sudarto',
+                'kota' => 'Kota Semarang',
+                'password' => 'SandiAwal88',
+                'password_confirmation' => 'SandiAwal88',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $anggota = Anggota::where('nim_no_anggota', '4.41.24.0.88')->firstOrFail();
+        $this->assertEquals('active', $anggota->status);
+        $this->assertTrue($anggota->hasVerifiedEmail());
+        $this->assertTrue(Hash::check('SandiAwal88', $anggota->password));
+
+        // Login works with admin-created password
+        $this->post(route('masuk.proses'), [
+            'nim' => '4.41.24.0.88',
+            'password' => 'SandiAwal88',
+        ])->assertRedirect(route('beranda'));
+
+        $this->post(route('keluar'));
+
+        // Updating profile without filling password preserves existing password
+        Livewire::test(EditAnggota::class, ['record' => $anggota->getRouteKey()])
+            ->fillForm([
+                'nama' => 'Mahasiswa Manual Updated',
+                'password' => '',
+                'password_confirmation' => '',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue(Hash::check('SandiAwal88', $anggota->fresh()->password));
+
+        // Reset password via EditAnggota
+        Livewire::test(EditAnggota::class, ['record' => $anggota->getRouteKey()])
+            ->fillForm([
+                'password' => 'SandiEdit88',
+                'password_confirmation' => 'SandiEdit88',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue(Hash::check('SandiEdit88', $anggota->fresh()->password));
+
+        // Reset password via quick 'ubahSandi' row action in ListAnggota
+        Livewire::test(ListAnggota::class)
+            ->callTableAction('ubahSandi', $anggota->fresh(), data: [
+                'password' => 'SandiReset99',
+                'password_confirmation' => 'SandiReset99',
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertTrue(Hash::check('SandiReset99', $anggota->fresh()->password));
+
+        $this->post(route('masuk.proses'), [
+            'nim' => '4.41.24.0.88',
+            'password' => 'SandiReset99',
+        ])->assertRedirect(route('beranda'));
     }
 }

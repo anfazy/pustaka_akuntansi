@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\AnggotaResource\Pages;
 
 use App\Filament\Resources\AnggotaResource;
-use Filament\Actions;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateAnggota extends CreateRecord
@@ -23,24 +23,32 @@ class CreateAnggota extends CreateRecord
     }
 
     // Mengubah teks tombol utama menjadi "Simpan"
-    protected function getCreateFormAction(): \Filament\Actions\Action
+    protected function getCreateFormAction(): Action
     {
         return parent::getCreateFormAction()
             ->label('Simpan');
     }
 
     // Mengubah teks tombol kedua menjadi "Simpan & Buat Lagi"
-    protected function getCreateAnotherFormAction(): \Filament\Actions\Action
+    protected function getCreateAnotherFormAction(): Action
     {
         return parent::getCreateAnotherFormAction()
             ->label('Simpan & Buat Lagi');
     }
 
     // Mengubah teks tombol batal menjadi "Batal"
-    protected function getCancelFormAction(): \Filament\Actions\Action
+    protected function getCancelFormAction(): Action
     {
         return parent::getCancelFormAction()
             ->label('Batal');
+    }
+
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        $data['status'] = $data['status'] ?? 'active';
+        $data['email_verified_at'] = $data['email_verified_at'] ?? now();
+
+        return $data;
     }
 
     protected function getRedirectUrl(): string
