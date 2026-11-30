@@ -764,4 +764,76 @@ class LoanAndBookEnhancementTest extends TestCase
             'password' => 'SandiReset99',
         ])->assertRedirect(route('beranda'));
     }
+
+    public function test_anggota_with_active_loan_obligation_cannot_be_deleted(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        $category = Category::firstOrCreate(['slug' => 'pelajaran'], ['nama' => 'Pelajaran']);
+        $book = Book::create([
+            'category_id' => $category->id,
+            'collection_type' => 'umum',
+            'judul' => 'Akuntansi Sektor Publik',
+            'penulis' => 'Penulis Uji',
+            'penerbit' => 'Penerbit Uji',
+            'tahun_terbit' => 2025,
+            'stok' => 3,
+        ]);
+
+        $memberWithLoan = $this->createActiveStudent('4.41.24.0.71', 'peminjam71@mhs.polines.ac.id');
+
+        $memberFree = $this->createActiveStudent('4.41.24.0.72', 'bebas72@mhs.polines.ac.id');
+
+        $loan = Loan::create([
+            'book_id' => $book->id,
+            'anggota_id' => $memberWithLoan->id,
+            'member_nim' => $memberWithLoan->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+
+        // Model-level delete is blocked
+        $this->assertFalse((bool) $memberWithLoan->delete());
+        $this->assertDatabaseHas('anggotas', ['id' => $memberWithLoan->id]);
+
+        // Row DeleteAction and EditAnggota DeleteAction are disabled when active obligation exists
+        Livewire::test(ListAnggota::class)
+            ->assertTableActionDisabled('delete', $memberWithLoan)
+            ->assertTableActionEnabled('delete', $memberFree);
+
+        Livewire::test(EditAnggota::class, ['record' => $memberWithLoan->getRouteKey()])
+            ->assertActionDisabled('delete');
+
+        // Bulk delete skips members with active loan obligations and deletes only eligible ones
+        Livewire::test(ListAnggota::class)
+            ->callTableBulkAction('delete', [$memberWithLoan, $memberFree]);
+
+        $this->assertDatabaseHas('anggotas', ['id' => $memberWithLoan->id]);
+        $this->assertDatabaseMissing('anggotas', ['id' => $memberFree->id]);
+
+        // Also blocks when status is booked or terlambat
+        $loan->update(['status' => 'booked']);
+        $this->assertFalse((bool) $memberWithLoan->delete());
+
+        $loan->update([
+            'status' => 'terlambat',
+            'tanggal_pinjam' => now()->subWeekdays(10)->toDateString(),
+        ]);
+        $this->assertEquals('terlambat', $loan->fresh()->status);
+        $this->assertFalse((bool) $memberWithLoan->delete());
+
+        // Allowed once loan obligation is settled (dikembalikan)
+        $loan->update([
+            'status' => 'dikembalikan',
+            'tanggal_kembali' => now()->toDateString(),
+        ]);
+
+        Livewire::test(ListAnggota::class)
+            ->assertTableActionEnabled('delete', $memberWithLoan)
+            ->callTableAction('delete', $memberWithLoan);
+
+        $this->assertDatabaseMissing('anggotas', ['id' => $memberWithLoan->id]);
+    }
 }

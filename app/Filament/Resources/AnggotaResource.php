@@ -10,6 +10,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 
 class AnggotaResource extends Resource
 {
@@ -154,6 +155,13 @@ class AnggotaResource extends Resource
                 Tables\Columns\IconColumn::make('email_verified_at')
                     ->label('Terverifikasi')
                     ->boolean(),
+                Tables\Columns\TextColumn::make('active_loans_count')
+                    ->counts('activeLoans')
+                    ->label('Tanggungan')
+                    ->badge()
+                    ->formatStateUsing(fn (int $state): string => $state > 0 ? "{$state} Aktif" : '0')
+                    ->color(fn (int $state): string => $state > 0 ? 'warning' : 'gray')
+                    ->sortable(),
                 Tables\Columns\TextColumn::make('kota')
                     ->label('Kota')
                     ->searchable()
@@ -245,7 +253,20 @@ class AnggotaResource extends Resource
                     ->modalHeading('Hapus Anggota')
                     ->modalDescription('Apakah kamu yakin ingin menghapus data anggota ini?')
                     ->modalSubmitActionLabel('Ya, Hapus')
-                    ->modalCancelActionLabel('Batal'),
+                    ->modalCancelActionLabel('Batal')
+                    ->disabled(fn (Anggota $record): bool => ($record->active_loans_count ?? $record->activeLoans()->count()) > 0)
+                    ->tooltip(fn (Anggota $record): ?string => (($record->active_loans_count ?? $record->activeLoans()->count()) > 0) ? 'Anggota masih memiliki tanggungan peminjaman aktif dan tidak dapat dihapus' : null)
+                    ->before(function (Tables\Actions\DeleteAction $action, Anggota $record): void {
+                        if ($record->hasActiveLoanObligations()) {
+                            Notification::make()
+                                ->title('Anggota Masih Memiliki Tanggungan')
+                                ->body("Anggota \"{$record->nama}\" tidak dapat dihapus karena masih memiliki tanggungan booking atau peminjaman buku aktif.")
+                                ->danger()
+                                ->send();
+
+                            $action->cancel();
+                        }
+                    }),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
@@ -254,7 +275,37 @@ class AnggotaResource extends Resource
                         ->modalHeading('Hapus Anggota Terpilih')
                         ->modalDescription('Apakah kamu yakin ingin menghapus data anggota yang dipilih?')
                         ->modalSubmitActionLabel('Ya, Hapus')
-                        ->modalCancelActionLabel('Batal'),
+                        ->modalCancelActionLabel('Batal')
+                        ->action(function (Collection $records): void {
+                            $deleted = 0;
+                            $blocked = 0;
+
+                            foreach ($records as $record) {
+                                if ($record->hasActiveLoanObligations()) {
+                                    $blocked++;
+
+                                    continue;
+                                }
+
+                                if ($record->delete()) {
+                                    $deleted++;
+                                }
+                            }
+
+                            if ($blocked > 0) {
+                                Notification::make()
+                                    ->title("{$blocked} Anggota Tidak Dapat Dihapus")
+                                    ->body('Anggota yang masih memiliki tanggungan booking atau peminjaman buku aktif tidak boleh dihapus.'.($deleted > 0 ? " {$deleted} anggota lainnya berhasil dihapus." : ''))
+                                    ->warning()
+                                    ->send();
+                            } else {
+                                Notification::make()
+                                    ->title('Anggota Berhasil Dihapus')
+                                    ->body("{$deleted} anggota terpilih berhasil dihapus.")
+                                    ->success()
+                                    ->send();
+                            }
+                        }),
                 ]),
             ]);
     }
