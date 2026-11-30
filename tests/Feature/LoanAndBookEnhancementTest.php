@@ -211,6 +211,14 @@ class LoanAndBookEnhancementTest extends TestCase
         $loanA = Loan::where('anggota_id', $studentA->id)->firstOrFail();
         $this->assertEquals('booked', $loanA->status);
 
+        $this->withSession(['student_id' => $studentA->id])
+            ->get(route('pinjaman', ['tab' => 'siap', 'success_booking' => $loanA->booking_code]))
+            ->assertOk()
+            ->assertSee($loanA->booking_code)
+            ->assertDontSee('renderQrCode', false)
+            ->assertDontSee('successQrCanvas', false)
+            ->assertDontSee('qrious', false);
+
         // Mahasiswa lain tidak bisa mem-booking eksemplar terakhir yang sedang di-booking
         $this->withSession(['student_id' => $studentB->id])
             ->post(route('buku.booking', $book->id))

@@ -53,14 +53,22 @@
     <div data-pinjaman-panel="siap" class="shelf-panel space-y-3.5 {{ $activeTab === 'siap' ? 'is-active block' : 'hidden' }}">
         @forelse($siapDiambil as $loan)
             @php
+                $coverUrl = $loan->book?->cover_url;
+                $artIndex = abs(crc32($loan->book?->judul ?? 'buku')) % 6;
                 $deadline = $loan->booking_expires_at
                     ? $loan->booking_expires_at->locale('id')->translatedFormat('d M Y, H:i') . ' WIB'
                     : 'maks. 1×24 jam';
             @endphp
             <article class="glass-card rounded-[24px] p-4 flex flex-col sm:flex-row sm:items-center gap-4">
-                <!-- QR Code Box (Concentric 24px - 16px pad = 8px) -->
-                <div class="grid h-20 w-20 shrink-0 place-items-center rounded-[8px] p-1.5 shadow-sm bg-white border border-slate-200 dark:border-white/20">
-                    <canvas id="qr_{{ $loan->id }}" class="h-full w-full"></canvas>
+                <!-- Book Cover (Concentric 24px - 16px pad = 8px) -->
+                <div class="relative aspect-[5/7] w-12 sm:w-14 shrink-0 overflow-hidden rounded-[8px] book-shadow">
+                    @if($coverUrl)
+                        <img src="{{ $coverUrl }}" alt="{{ $loan->book?->judul }}" class="h-full w-full object-cover">
+                    @else
+                        <div class="cover-art-{{ $artIndex }} h-full w-full p-1.5 flex flex-col justify-end">
+                            <span class="font-serif text-[6.5px] font-bold leading-tight line-clamp-3">{{ $loan->book?->judul }}</span>
+                        </div>
+                    @endif
                 </div>
 
                 <!-- Booking Details -->
@@ -96,13 +104,6 @@
                     </form>
                 </div>
             </article>
-
-            <script>
-                (function() {
-                    const run = function() { renderQrCode("qr_{{ $loan->id }}", "{{ $loan->booking_code }}"); };
-                    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', run); } else { run(); }
-                })();
-            </script>
         @empty
             <div class="glass-card my-4 flex flex-col items-center justify-center rounded-[20px] p-7 text-center">
                 <div class="grid h-11 w-11 place-items-center rounded-full bg-slate-100 dark:bg-white/10 text-slate-400 mb-3">
@@ -292,14 +293,14 @@
                     {{ $successLoan?->book?->judul ?? 'Buku Pilihan' }}
                 </p>
 
-                <div class="pearl-card mt-4 rounded-[16px] p-2.5 shadow-sm border border-slate-200 dark:border-white/10">
-                    <div class="mx-auto grid h-32 w-32 place-items-center rounded-[6px] bg-white p-2">
-                        <canvas id="successQrCanvas" class="h-full w-full"></canvas>
+                <div class="pearl-card mt-4 rounded-[16px] p-4 shadow-sm border border-slate-200 dark:border-white/10">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Kode Booking
                     </div>
-                    <div class="mt-3 text-[18px] font-bold tracking-tight text-slate-900 tabular-nums">
-                        Kode Booking: {{ $successBookingCode }}
+                    <div class="mt-1 text-[24px] font-extrabold tracking-tight text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        {{ $successBookingCode }}
                     </div>
-                    <p class="mt-1.5 text-[12px] leading-relaxed text-slate-500 dark:text-slate-300">
+                    <p class="mt-2 text-[12px] leading-relaxed text-slate-500 dark:text-slate-300">
                         Tunjukkan kode ini ke petugas di ruang baca sebelum <strong class="font-semibold text-slate-800 dark:text-slate-100">{{ $successDeadline }}</strong> (1&times;24 jam). Masa pinjam dimulai saat buku diambil.
                     </p>
                 </div>
@@ -316,13 +317,6 @@
                 </div>
             </div>
         </div>
-
-        <script>
-            (function() {
-                const run = function() { renderQrCode("successQrCanvas", "{{ $successBookingCode }}"); };
-                if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', run); } else { run(); }
-            })();
-        </script>
     @endif
 
     <script>
