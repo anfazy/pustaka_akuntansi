@@ -59,7 +59,10 @@
                                 $coverUrl = $loan->book?->cover_url;
                                 $artIndex = abs(crc32($loan->book?->judul ?? 'buku')) % 6;
                                 $isLost = (bool) $loan->is_lost;
-                                $isLate = $isLost ? $loan->wasReturnedLate() : ($loan->fine_amount > 0);
+                                $isReplaceBook = $isLost && $loan->lost_compensation_type === \App\Models\Loan::LOST_COMPENSATION_REPLACE_BOOK;
+                                $lateFine = $loan->getEffectiveLateFineAmount();
+                                $lostFine = $loan->getEffectiveLostFineAmount();
+                                $isLate = $isLost ? ($loan->wasReturnedLate() || $lateFine > 0) : ($loan->fine_amount > 0);
                             @endphp
                             <tr class="transition-colors hover:bg-white/40 dark:hover:bg-white/5">
                                 <!-- Book Info -->
@@ -94,15 +97,23 @@
                                     @if($isLost && $isLate)
                                         <div class="flex flex-wrap items-center gap-1.5">
                                             <span class="inline-flex items-center rounded-full bg-rose-100 dark:bg-rose-500/20 px-3 py-1 text-xs font-semibold text-rose-800 dark:text-rose-300">
-                                                Terlambat
+                                                Terlambat{{ $lateFine > 0 ? ' • Denda Lunas Rp ' . number_format($lateFine, 0, ',', '.') : '' }}
                                             </span>
                                             <span class="inline-flex items-center rounded-full bg-amber-100 dark:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                                                Buku Hilang{{ $loan->fine_amount > 0 ? ' • Ganti Rugi Rp ' . number_format($loan->fine_amount, 0, ',', '.') : '' }}
+                                                @if($isReplaceBook)
+                                                    Buku Hilang • Diganti Buku
+                                                @else
+                                                    Buku Hilang{{ $lostFine > 0 ? ' • Ganti Rugi Rp ' . number_format($lostFine, 0, ',', '.') : '' }}
+                                                @endif
                                             </span>
                                         </div>
                                     @elseif($isLost)
                                         <span class="inline-flex items-center rounded-full bg-amber-100 dark:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                                            Buku Hilang{{ $loan->fine_amount > 0 ? ' • Ganti Rugi Rp ' . number_format($loan->fine_amount, 0, ',', '.') : '' }}
+                                            @if($isReplaceBook)
+                                                Buku Hilang • Diganti Buku
+                                            @else
+                                                Buku Hilang{{ $lostFine > 0 ? ' • Ganti Rugi Rp ' . number_format($lostFine, 0, ',', '.') : '' }}
+                                            @endif
                                         </span>
                                     @elseif($isLate)
                                         <span class="inline-flex items-center rounded-full bg-rose-100 dark:bg-rose-500/20 px-3 py-1 text-xs font-semibold text-rose-800 dark:text-rose-300">

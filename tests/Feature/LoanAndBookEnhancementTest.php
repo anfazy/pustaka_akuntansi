@@ -922,4 +922,132 @@ class LoanAndBookEnhancementTest extends TestCase
 
         $this->assertDatabaseMissing('books', ['id' => $book->id]);
     }
+
+    public function test_lost_general_book_supports_replace_book_vs_pay_fine_and_separates_fine_reports(): void
+    {
+        $admin = User::factory()->create();
+        $this->actingAs($admin);
+
+        $category = Category::firstOrCreate(['slug' => 'agama'], ['nama' => 'Agama']);
+        $bookReplace = Book::create([
+            'category_id' => $category->id,
+            'collection_type' => 'umum',
+            'judul' => 'Cantik Dalam Perspektif Islam',
+            'penulis' => 'Penulis Agama',
+            'penerbit' => 'Penerbit Uji',
+            'tahun_terbit' => 2025,
+            'stok' => 3,
+        ]);
+
+        $bookPayFine = Book::create([
+            'category_id' => $category->id,
+            'collection_type' => 'umum',
+            'judul' => 'Akuntansi Biaya Umum',
+            'penulis' => 'Penulis Akuntansi',
+            'penerbit' => 'Penerbit Uji',
+            'tahun_terbit' => 2025,
+            'stok' => 2,
+        ]);
+
+        $student = $this->createActiveStudent('4.41.24.0.75', 'mhs75@mhs.polines.ac.id');
+
+        // Loan 1: on-time general book -> lost -> settled by Ganti Buku (replace_book)
+        $loanReplace = Loan::create([
+            'book_id' => $bookReplace->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->toDateString(),
+        ]);
+        $this->assertEquals(2, $bookReplace->fresh()->stok);
+
+        Livewire::test(ListLoans::class)
+            ->mountTableAction('kembalikanBuku', $loanReplace)
+            ->setTableActionData([
+                'is_lost' => true,
+                'lost_compensation_type' => Loan::LOST_COMPENSATION_REPLACE_BOOK,
+            ])
+            ->assertFormFieldIsHidden('lost_fine_amount', 'mountedTableActionForm')
+            ->assertFormFieldIsHidden('late_fine_amount', 'mountedTableActionForm')
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $loanReplace->refresh();
+        $this->assertEquals('dikembalikan', $loanReplace->status);
+        $this->assertTrue($loanReplace->is_lost);
+        $this->assertEquals(Loan::LOST_COMPENSATION_REPLACE_BOOK, $loanReplace->lost_compensation_type);
+        $this->assertEquals(0, $loanReplace->late_fine_amount);
+        $this->assertEquals(0, $loanReplace->lost_fine_amount);
+        $this->assertEquals(0, $loanReplace->fine_amount);
+        // Replacing the physical book restores stock back to 3
+        $this->assertEquals(3, $bookReplace->fresh()->stok);
+
+        // Loan 2: overdue general book -> lost -> settled by paying book price + late fine
+        $loanPayFine = Loan::create([
+            'book_id' => $bookPayFine->id,
+            'anggota_id' => $student->id,
+            'member_nim' => $student->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => now()->subWeekdays(9)->toDateString(),
+        ]);
+        $this->assertEquals(1, $bookPayFine->fresh()->stok);
+
+        $expectedLateFine = $loanPayFine->calculateLateFine(today());
+        $this->assertGreaterThan(0, $expectedLateFine);
+
+        Livewire::test(ListLoans::class)
+            ->mountTableAction('kembalikanBuku', $loanPayFine)
+            ->setTableActionData([
+                'is_lost' => true,
+                'lost_compensation_type' => Loan::LOST_COMPENSATION_PAY_FINE,
+                'late_fine_amount' => $expectedLateFine,
+                'lost_fine_amount' => 85000,
+            ])
+            ->assertFormFieldIsVisible('late_fine_amount', 'mountedTableActionForm')
+            ->assertFormFieldIsVisible('lost_fine_amount', 'mountedTableActionForm')
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $loanPayFine->refresh();
+        $this->assertEquals('dikembalikan', $loanPayFine->status);
+        $this->assertTrue($loanPayFine->is_lost);
+        $this->assertEquals(Loan::LOST_COMPENSATION_PAY_FINE, $loanPayFine->lost_compensation_type);
+        $this->assertEquals($expectedLateFine, $loanPayFine->late_fine_amount);
+        $this->assertEquals(85000, $loanPayFine->lost_fine_amount);
+        $this->assertEquals($expectedLateFine + 85000, $loanPayFine->fine_amount);
+        // Cash fine replacement does NOT increment stock
+        $this->assertEquals(1, $bookPayFine->fresh()->stok);
+
+        // Admin table displays separate labels and breakdown
+        Livewire::test(ListLoans::class)
+            ->assertSee('Keterangan: Ganti Buku')
+            ->assertSee('Diganti Buku')
+            ->assertSee('Keterangan: Denda')
+            ->assertSee('Ganti buku: Rp 85.000');
+
+        // User history distinguishes Ganti Buku vs separated late + lost fine
+        $this->withSession(['student_id' => $student->id])
+            ->get(route('riwayat'))
+            ->assertOk()
+            ->assertSee('Buku Hilang • Diganti Buku')
+            ->assertSee('Terlambat • Denda Lunas Rp '.number_format($expectedLateFine, 0, ',', '.'))
+            ->assertSee('Buku Hilang • Ganti Rugi Rp 85.000');
+
+        // Laporan Denda (Excel) includes separated columns & subtotals
+        $response = Livewire::test(ListLoans::class)
+            ->callAction('exportLaporanDenda', ['periode' => 'semua']);
+
+        $response->assertFileDownloaded();
+        $content = $response->effects['download']['content'] ?? '';
+        $decoded = base64_decode($content, true);
+        $html = $decoded !== false ? $decoded : $content;
+
+        $this->assertStringContainsString('Metode (Ganti Buku / Denda)', $html);
+        $this->assertStringContainsString('Denda Keterlambatan', $html);
+        $this->assertStringContainsString('Denda Ganti Buku', $html);
+        $this->assertStringContainsString('Diganti Buku', $html);
+        $this->assertStringContainsString('Rp 85.000', $html);
+    }
 }

@@ -387,11 +387,32 @@ class LoanResource extends Resource
                             ->native(false)
                             ->visible(fn (?Loan $record): bool => $record !== null),
 
-                        Forms\Components\TextInput::make('fine_amount')
-                            ->label('Nominal Denda (Rp)')
+                        Forms\Components\TextInput::make('late_fine_amount')
+                            ->label('Denda Keterlambatan (Rp)')
                             ->numeric()
                             ->prefix('Rp')
                             ->default(0)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set) => $set('fine_amount', (int) ($get('late_fine_amount') ?? 0) + (int) ($get('lost_fine_amount') ?? 0)))
+                            ->visible(fn (?Loan $record): bool => $record !== null),
+
+                        Forms\Components\TextInput::make('lost_fine_amount')
+                            ->label('Denda Ganti Buku (Rp)')
+                            ->numeric()
+                            ->prefix('Rp')
+                            ->default(0)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set) => $set('fine_amount', (int) ($get('late_fine_amount') ?? 0) + (int) ($get('lost_fine_amount') ?? 0)))
+                            ->visible(fn (?Loan $record): bool => $record !== null && (bool) $record->is_lost),
+
+                        Forms\Components\TextInput::make('fine_amount')
+                            ->label('Total Nominal Denda (Rp)')
+                            ->numeric()
+                            ->prefix('Rp')
+                            ->default(0)
+                            ->disabled()
+                            ->dehydrated()
+                            ->helperText('Otomatis dihitung dari Denda Keterlambatan + Denda Ganti Buku.')
                             ->visible(fn (?Loan $record): bool => $record !== null),
 
                         Forms\Components\Toggle::make('is_extended')
@@ -435,8 +456,30 @@ class LoanResource extends Resource
 
                         Forms\Components\Toggle::make('is_lost')
                             ->label('Status Buku Hilang')
-                            ->helperText('Aktifkan jika buku hilang (stok tidak akan dikembalikan ke koleksi).')
+                            ->helperText('Aktifkan jika buku hilang.')
+                            ->live()
+                            ->afterStateUpdated(function (Forms\Set $set, bool $state): void {
+                                if (! $state) {
+                                    $set('lost_compensation_type', null);
+                                    $set('lost_fine_amount', 0);
+                                }
+                            })
                             ->visible(fn (?Loan $record): bool => $record !== null),
+
+                        Forms\Components\Select::make('lost_compensation_type')
+                            ->label('Keterangan Penggantian (Ganti Buku / Denda)')
+                            ->options([
+                                Loan::LOST_COMPENSATION_REPLACE_BOOK => 'Ganti Buku (Stok Bertambah)',
+                                Loan::LOST_COMPENSATION_PAY_FINE => 'Denda (Uang Ganti Rugi)',
+                            ])
+                            ->live()
+                            ->afterStateUpdated(function (Forms\Get $get, Forms\Set $set, ?string $state): void {
+                                if ($state === Loan::LOST_COMPENSATION_REPLACE_BOOK) {
+                                    $set('lost_fine_amount', 0);
+                                    $set('fine_amount', (int) ($get('late_fine_amount') ?? 0));
+                                }
+                            })
+                            ->visible(fn (Forms\Get $get, ?Loan $record): bool => $record !== null && (bool) $get('is_lost')),
                     ])
                     ->columns(2),
             ]);
@@ -565,12 +608,47 @@ class LoanResource extends Resource
                         'Terlambat' => 'heroicon-m-exclamation-triangle',
                         default => 'heroicon-m-clock',
                     })
+                    ->description(fn (Loan $record): ?string => $record->is_lost ? 'Keterangan: '.$record->getLostCompensationLabel() : null)
                     ->sortable(),
 
                 Tables\Columns\TextColumn::make('fine_amount')
                     ->label('Denda')
-                    ->money('IDR', locale: 'id')
-                    ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray')
+                    ->state(function (Loan $record): string {
+                        if ($record->is_lost && $record->lost_compensation_type === Loan::LOST_COMPENSATION_REPLACE_BOOK && (int) $record->fine_amount === 0) {
+                            return 'Diganti Buku';
+                        }
+
+                        return 'Rp '.number_format((int) ($record->fine_amount ?? 0), 0, ',', '.');
+                    })
+                    ->description(function (Loan $record): ?string {
+                        $late = $record->getEffectiveLateFineAmount();
+                        $lost = $record->getEffectiveLostFineAmount();
+
+                        if ($record->is_lost && $record->lost_compensation_type === Loan::LOST_COMPENSATION_REPLACE_BOOK) {
+                            return $late > 0
+                                ? 'Telat: Rp '.number_format($late, 0, ',', '.').' • Ganti Buku (+1 stok)'
+                                : 'Ganti Buku (+1 stok)';
+                        }
+
+                        if ($late > 0 && $lost > 0) {
+                            return 'Telat: Rp '.number_format($late, 0, ',', '.').' • Ganti buku: Rp '.number_format($lost, 0, ',', '.');
+                        }
+
+                        if ($lost > 0) {
+                            return 'Denda Ganti Buku';
+                        }
+
+                        if ($late > 0) {
+                            return 'Denda Keterlambatan';
+                        }
+
+                        return null;
+                    })
+                    ->color(fn (Loan $record): string => match (true) {
+                        (int) ($record->fine_amount ?? 0) > 0 => 'danger',
+                        $record->is_lost && $record->lost_compensation_type === Loan::LOST_COMPENSATION_REPLACE_BOOK => 'info',
+                        default => 'gray',
+                    })
                     ->sortable(),
             ])
             ->filters([
@@ -796,43 +874,89 @@ class LoanResource extends Resource
 
                         Forms\Components\Checkbox::make('is_lost')
                             ->label('Buku Hilang / Dihilangkan oleh Peminjam')
-                            ->helperText('Jika dicentang, denda kehilangan akan diberlakukan dan stok buku TIDAK akan bertambah ke koleksi.')
+                            ->helperText(fn (Loan $record): string => $record->book?->collection_type === 'umum'
+                                ? 'Jika dicentang, pilih apakah peminjam mengganti buku yang sama (stok bertambah) atau membayar denda seharga buku.'
+                                : 'Jika dicentang, denda kehilangan koleksi ditetapkan flat Rp 200.000 dan stok buku TIDAK bertambah.')
                             ->live()
-                            ->afterStateUpdated(function (Forms\Set $set, bool $state, Loan $record) {
+                            ->afterStateUpdated(function (Forms\Set $set, bool $state, Loan $record): void {
                                 $lateFine = $record->calculateLateFine(today());
+                                $set('late_fine_amount', $lateFine);
+
                                 if ($state) {
-                                    $lostFine = $record->calculateLostFine();
-                                    $set('fine_amount', $lostFine > 0 ? ($lostFine + $lateFine) : $lateFine);
+                                    if ($record->book?->collection_type === 'umum') {
+                                        $set('lost_compensation_type', null);
+                                        $set('lost_fine_amount', 0);
+                                    } else {
+                                        $set('lost_compensation_type', Loan::LOST_COMPENSATION_PAY_FINE);
+                                        $set('lost_fine_amount', $record->calculateLostFine());
+                                    }
                                 } else {
-                                    $set('fine_amount', $lateFine);
+                                    $set('lost_compensation_type', null);
+                                    $set('lost_fine_amount', 0);
                                 }
                             }),
 
-                        Forms\Components\TextInput::make('fine_amount')
-                            ->label('Total Nominal Denda (Rp)')
+                        Forms\Components\Radio::make('lost_compensation_type')
+                            ->label('Pilihan Penggantian Buku Hilang (Khusus Buku Umum)')
+                            ->options([
+                                Loan::LOST_COMPENSATION_REPLACE_BOOK => 'Ganti Buku (Ganti fisik buku yang sama — stok bertambah +1)',
+                                Loan::LOST_COMPENSATION_PAY_FINE => 'Bayar Denda Seharga Buku (Uang tunai — stok tidak bertambah)',
+                            ])
+                            ->live()
+                            ->afterStateUpdated(function (Forms\Set $set, ?string $state): void {
+                                if ($state !== Loan::LOST_COMPENSATION_PAY_FINE) {
+                                    $set('lost_fine_amount', 0);
+                                }
+                            })
+                            ->visible(fn (Forms\Get $get, Loan $record): bool => (bool) $get('is_lost') && $record->book?->collection_type === 'umum')
+                            ->required(fn (Forms\Get $get, Loan $record): bool => (bool) $get('is_lost') && $record->book?->collection_type === 'umum'),
+
+                        Forms\Components\TextInput::make('late_fine_amount')
+                            ->label('Denda Keterlambatan (Rp)')
                             ->numeric()
                             ->prefix('Rp')
                             ->default(fn (Loan $record): int => $record->calculateLateFine(today()))
-                            ->helperText(function (Forms\Get $get, Loan $record): string {
-                                if ($get('is_lost')) {
-                                    if (in_array($record->book?->collection_type, ['ta_skripsi', 'proposal_laporan_pkl'])) {
-                                        return 'Denda kehilangan TA/Skripsi/PKL ditetapkan flat Rp 200.000.';
-                                    }
-
-                                    return 'Buku Umum: Peminjam wajib mengganti buku yang sama persis atau membayar nominal seharga buku.';
-                                }
+                            ->visible(fn (Forms\Get $get, Loan $record): bool => ! $get('is_lost') || $record->calculateLateFine(today()) > 0)
+                            ->helperText(function (Loan $record): string {
                                 $days = $record->calculateOverdueWeekdays(today());
                                 $rate = ($record->book?->collection_type === 'ta_skripsi') ? 300 : 200;
 
-                                return "Denda keterlambatan: {$days} hari kerja x Rp {$rate}/hari.";
+                                return "Denda keterlambatan terpisah dari denda ganti buku: {$days} hari kerja x Rp {$rate}/hari.";
                             })
-                            ->required(),
+                            ->required(fn (Forms\Get $get, Loan $record): bool => ! $get('is_lost') || $record->calculateLateFine(today()) > 0),
+
+                        Forms\Components\TextInput::make('lost_fine_amount')
+                            ->label(fn (Loan $record): string => $record->book?->collection_type === 'umum'
+                                ? 'Denda Ganti Buku / Harga Buku (Rp)'
+                                : 'Denda Kehilangan Koleksi (Rp)')
+                            ->numeric()
+                            ->prefix('Rp')
+                            ->default(fn (Loan $record): int => $record->calculateLostFine())
+                            ->minValue(fn (Loan $record): int => $record->book?->collection_type === 'umum' ? 1 : 0)
+                            ->visible(fn (Forms\Get $get, Loan $record): bool => (bool) $get('is_lost') && ($record->book?->collection_type !== 'umum' || $get('lost_compensation_type') === Loan::LOST_COMPENSATION_PAY_FINE))
+                            ->required(fn (Forms\Get $get, Loan $record): bool => (bool) $get('is_lost') && ($record->book?->collection_type !== 'umum' || $get('lost_compensation_type') === Loan::LOST_COMPENSATION_PAY_FINE))
+                            ->helperText(fn (Loan $record): string => $record->book?->collection_type === 'umum'
+                                ? 'Masukkan nominal uang pengganti seharga buku yang dihilangkan.'
+                                : 'Denda kehilangan TA/Skripsi/PKL ditetapkan flat Rp 200.000.')
+                            ->validationMessages([
+                                'min' => 'Masukkan nominal harga buku lebih dari Rp 0.',
+                            ]),
+
+                        Forms\Components\Placeholder::make('info_ganti_buku_umum')
+                            ->hiddenLabel()
+                            ->visible(fn (Forms\Get $get, Loan $record): bool => (bool) $get('is_lost') && $record->book?->collection_type === 'umum' && $get('lost_compensation_type') === Loan::LOST_COMPENSATION_REPLACE_BOOK)
+                            ->content(new HtmlString("
+                                <div class='p-3 rounded-xl bg-success-50 dark:bg-success-950/50 ring-1 ring-success-600/20 dark:ring-success-500/30 text-xs text-success-900 dark:text-success-200'>
+                                    <strong>Penggantian Buku Fisik (Ganti Buku):</strong> Peminjam mengganti dengan buku yang sama persis, sehingga tidak ada nominal denda ganti buku dan stok koleksi otomatis bertambah +1.
+                                </div>
+                            ")),
 
                         Forms\Components\Placeholder::make('info_kehilangan_umum')
-                            ->visible(fn (Forms\Get $get, Loan $record): bool => (bool) $get('is_lost') && $record->book?->collection_type === 'umum')
+                            ->hiddenLabel()
+                            ->visible(fn (Forms\Get $get, Loan $record): bool => (bool) $get('is_lost') && $record->book?->collection_type === 'umum' && $get('lost_compensation_type') === Loan::LOST_COMPENSATION_PAY_FINE)
                             ->content(new HtmlString("
                                 <div class='p-3 rounded-xl bg-warning-50 dark:bg-warning-950/50 ring-1 ring-warning-600/20 dark:ring-warning-500/30 text-xs text-warning-900 dark:text-warning-200'>
-                                    <strong>Ketentuan Kehilangan Buku Umum:</strong> Peminjam wajib mengganti buku yang sama atau seharga buku yang dihilangkan. Jika diganti dengan uang tunai, masukkan harga buku pada input Total Denda di atas.
+                                    <strong>Pembayaran Denda Seharga Buku:</strong> Masukkan harga penggantian buku pada kolom <em>Denda Ganti Buku / Harga Buku</em> di atas. Stok buku tidak akan bertambah.
                                 </div>
                             ")),
                     ])
@@ -841,18 +965,40 @@ class LoanResource extends Resource
                     ->modalWidth('lg')
                     ->action(function (Loan $record, array $data): void {
                         $isLost = (bool) ($data['is_lost'] ?? false);
-                        $fineAmount = (int) ($data['fine_amount'] ?? 0);
+                        $isUmum = $record->book?->collection_type === 'umum';
+                        $compensationType = $isLost
+                            ? ($isUmum ? ($data['lost_compensation_type'] ?? Loan::LOST_COMPENSATION_PAY_FINE) : Loan::LOST_COMPENSATION_PAY_FINE)
+                            : null;
+
+                        $lateFine = (int) ($data['late_fine_amount'] ?? ($isLost ? $record->calculateLateFine(today()) : 0));
+                        $lostFine = ($isLost && $compensationType === Loan::LOST_COMPENSATION_PAY_FINE)
+                            ? (int) ($data['lost_fine_amount'] ?? $record->calculateLostFine())
+                            : 0;
+                        $totalFine = $lateFine + $lostFine;
 
                         $record->update([
                             'status' => 'dikembalikan',
                             'tanggal_kembali' => now()->toDateString(),
-                            'fine_amount' => $fineAmount,
                             'is_lost' => $isLost,
+                            'lost_compensation_type' => $compensationType,
+                            'late_fine_amount' => $lateFine,
+                            'lost_fine_amount' => $lostFine,
+                            'fine_amount' => $totalFine,
                         ]);
 
-                        $statusMsg = $isLost
-                            ? 'Buku ditandai hilang. Denda sebesar Rp '.number_format($fineAmount, 0, ',', '.').' telah dicatat (stok tidak ditambah).'
-                            : 'Buku berhasil dikembalikan ke koleksi (stok bertambah 1). Denda: Rp '.number_format($fineAmount, 0, ',', '.').'.';
+                        if ($isLost && $compensationType === Loan::LOST_COMPENSATION_REPLACE_BOOK) {
+                            $statusMsg = 'Buku ditandai hilang dengan keterangan Ganti Buku (stok bertambah 1).';
+                            if ($lateFine > 0) {
+                                $statusMsg .= ' Denda keterlambatan: Rp '.number_format($lateFine, 0, ',', '.').'.';
+                            }
+                        } elseif ($isLost) {
+                            $statusMsg = 'Buku ditandai hilang dengan Denda Ganti Buku sebesar Rp '.number_format($lostFine, 0, ',', '.').' (stok tidak ditambah).';
+                            if ($lateFine > 0) {
+                                $statusMsg .= ' Denda keterlambatan: Rp '.number_format($lateFine, 0, ',', '.').'.';
+                            }
+                        } else {
+                            $statusMsg = 'Buku berhasil dikembalikan ke koleksi (stok bertambah 1). Denda keterlambatan: Rp '.number_format($lateFine, 0, ',', '.').'.';
+                        }
 
                         Notification::make()
                             ->title('Pengembalian Berhasil Diproses')
