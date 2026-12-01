@@ -92,6 +92,15 @@
     animation: lgVtNew var(--lg-dur-materialize) var(--lg-spring-soft) both;
 }
 
+@media (max-width: 1023px) {
+    #appHeader,
+    #appSidebar,
+    #mobileTabBar,
+    #appMainStage {
+        view-transition-name: none !important;
+    }
+}
+
 /* Top Progress Bar via pure GPU scaleX (never animate width) */
 #appleNavProgress {
     width: 100% !important;
@@ -379,6 +388,7 @@ body.sidebar-collapsed #appSidebar nav.has-morph-indicator > a.bg-white\/95::bef
     touch-action: pan-y;
     cursor: grab;
     user-select: none;
+    isolation: isolate;
 }
 
 #spotlightDeck.is-dragging {
@@ -387,7 +397,7 @@ body.sidebar-collapsed #appSidebar nav.has-morph-indicator > a.bg-white\/95::bef
 
 #spotlightDeck .spotlight-slide {
     animation: none !important;
-    contain: layout paint;
+    contain: layout style;
     transform-origin: center center;
 }
 

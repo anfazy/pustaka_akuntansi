@@ -70,6 +70,11 @@
                       radial-gradient(1200px 750px at 65% 105%, rgba(110, 231, 183, 0.30), transparent 60%),
                       radial-gradient(850px 550px at 25% 75%, rgba(209, 250, 229, 0.45), transparent 55%),
                       linear-gradient(180deg, #f0fdf4 0%, #edf9f2 50%, #f4fbf7 100%);
+            --app-dark-bg: radial-gradient(1200px 700px at 75% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
+                           radial-gradient(900px 550px at 75% 15%, rgba(245, 158, 11, 0.08), transparent 55%),
+                           radial-gradient(1100px 650px at -10% 40%, rgba(20, 184, 166, 0.10), transparent 60%),
+                           radial-gradient(1100px 800px at 50% 100%, rgba(5, 150, 105, 0.14), transparent 65%),
+                           linear-gradient(180deg, #06110c 0%, #07150f 50%, #050f0a 100%);
             --apple-ease: cubic-bezier(0.32, 0.72, 0, 1);
             --apple-spring: cubic-bezier(0.22, 1.36, 0.36, 1);
         }
@@ -151,14 +156,22 @@
         }
 
         body {
-            background: var(--app-bg);
-            background-attachment: fixed;
+            background-color: #f0fdf4;
             color: #0f172a;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
             -webkit-font-smoothing: antialiased;
             text-rendering: optimizeLegibility;
             overflow-x: clip;
-            transition: background 0.45s var(--apple-ease), color 0.3s ease;
+            transition: background-color 0.35s var(--apple-ease), color 0.3s ease;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            background: var(--app-bg);
         }
 
         /* Apple Liquid Glass Panels (Water-Clear Refraction + Specular Rim Lighting) */
@@ -858,13 +871,12 @@
         }
 
         html.dark body {
-            background: radial-gradient(1200px 700px at 75% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
-                        radial-gradient(900px 550px at 75% 15%, rgba(245, 158, 11, 0.08), transparent 55%),
-                        radial-gradient(1100px 650px at -10% 40%, rgba(20, 184, 166, 0.10), transparent 60%),
-                        radial-gradient(1100px 800px at 50% 100%, rgba(5, 150, 105, 0.14), transparent 65%),
-                        linear-gradient(180deg, #06110c 0%, #07150f 50%, #050f0a 100%) !important;
-            background-attachment: fixed !important;
+            background-color: #06110c !important;
             color: #f1f5f9 !important;
+        }
+
+        html.dark body::before {
+            background: var(--app-dark-bg);
         }
 
         /* Liquid Glass Panels in Dark Mode (Crystal Translucency + Specular Highlights) */
@@ -1159,6 +1171,38 @@
         html.dark tr:hover {
             background-color: rgba(255, 255, 255, 0.04) !important;
         }
+
+        /* Mobile GPU Scroll Optimization: avoid stacked backdrop-filter blurs & composite seams on scrolling cards */
+        @media (max-width: 1023px) {
+            .glass-card,
+            .pearl-card,
+            .segment-track,
+            .btn-emerald,
+            .btn-glass,
+            .liquid-chip,
+            .liquid-icon-btn {
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+            .glass-card {
+                background: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(246, 252, 248, 0.80) 60%, rgba(255, 255, 255, 0.84) 100%);
+            }
+            html.dark .glass-card {
+                background: linear-gradient(160deg, rgba(16, 33, 25, 0.90) 0%, rgba(11, 24, 18, 0.88) 100%) !important;
+            }
+            .glass-topbar,
+            .glass-popover-sheet {
+                backdrop-filter: blur(18px) saturate(165%) !important;
+                -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+            }
+            .btn-emerald::after,
+            .btn-glass::after {
+                display: none !important;
+            }
+            .spotlight-card:hover .spotlight-cover-3d {
+                transform: perspective(900px) rotateY(-8deg) rotateX(2deg);
+            }
+        }
     </style>
     <style>{!! @file_get_contents(public_path('css/motion-tokens.css')) !!}{!! @file_get_contents(public_path('css/motion.css')) !!}</style>
     <script defer src="{{ asset('js/motion.js') }}?v={{ filemtime(public_path('js/motion.js')) }}"></script>
@@ -1277,8 +1321,8 @@
     <!-- SCROLL EDGE EFFECT (Top scrim beneath floating topbar) -->
     <div class="scroll-edge-top sidebar-transition pointer-events-none fixed inset-x-0 top-0 z-10 h-36 sm:h-16 lg:left-[252px]"></div>
 
-    <!-- FLOATING GLASS TOPBAR (Concentric 30px mobile / 25px pill desktop = inner radius + pad) -->
-    <header id="appHeader" class="glass-topbar sidebar-transition fixed left-3 right-3 top-3 z-20 flex flex-col gap-2 rounded-[30px] p-2 sm:left-4 sm:right-4 sm:top-4 sm:h-[50px] sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:rounded-[25px] sm:px-3.5 sm:py-0 lg:left-[264px] lg:right-4 lg:top-4">
+    <!-- FLOATING GLASS TOPBAR (Concentric 24px mobile = 16px inner + 8px pad; 25px pill desktop) -->
+    <header id="appHeader" class="glass-topbar sidebar-transition fixed left-3 right-3 top-3 z-20 flex flex-col gap-2 rounded-[24px] p-2 sm:left-4 sm:right-4 sm:top-4 sm:h-[50px] sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:rounded-[25px] sm:px-3.5 sm:py-0 lg:left-[264px] lg:right-4 lg:top-4">
         <!-- Mobile Top Row (Logo + Action Controls) / Desktop Leading Sidebar Toggle + Search + Actions -->
         <div class="flex w-full items-center justify-between gap-2 sm:contents">
             <!-- Desktop Apple sidebar.left Toolbar Button -->
@@ -1295,9 +1339,9 @@
                 </svg>
             </button>
 
-            <!-- Mobile Logo + Title (Squircle matching desktop so emblem tips never crop) -->
-            <a href="{{ route('beranda') }}" class="flex h-11 items-center gap-2.5 min-w-0 lg:hidden active:scale-95 transition-transform">
-                <span class="grid h-11 w-11 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-[18px] sm:rounded-[16px] bg-white p-0.5 shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
+            <!-- Mobile Logo + Title (Concentric 16px inside 24px p-2 header, scaled cleanly without cropping) -->
+            <a href="{{ route('beranda') }}" class="flex min-h-[44px] min-w-[44px] items-center gap-2.5 min-w-0 lg:hidden active:scale-95 transition-transform">
+                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-[16px] bg-white p-[3px] shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
                     <img src="{{ asset('images/logo-perpustakaan-akuntansi.jpg') }}" alt="Logo Perpustakaan Jurusan Akuntansi" class="h-full w-full object-contain">
                 </span>
                 <span class="hidden min-[460px]:inline sm:hidden text-xs font-bold leading-tight text-slate-900 dark:text-white truncate">
@@ -1440,9 +1484,9 @@
             </div>
         </div>
 
-        <!-- Mobile Search Capsule (44px min height) -->
+        <!-- Mobile Search Capsule (Concentric 16px inside 24px p-2 header, 44px min height) -->
         <form action="{{ route('katalog') }}" method="GET" class="w-full sm:hidden">
-            <div class="glass-field flex h-11 items-center gap-2.5 rounded-full px-3.5">
+            <div class="glass-field flex h-11 items-center gap-2.5 rounded-[16px] px-3.5">
                 <svg class="h-4 w-4 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
                 </svg>
@@ -1583,8 +1627,6 @@
                 $footerTotalCopies = $footerAvailableCopies + $footerBorrowedCopies;
             @endphp
             <footer class="apple-reveal mt-10 sm:mt-12 glass-card relative overflow-hidden rounded-[30px] p-4 shadow-xl border border-white/85 dark:border-white/10">
-                <!-- Subtle Ambient Glow -->
-                <div class="pointer-events-none absolute -right-20 -top-20 h-44 w-44 rounded-full bg-emerald-400/15 blur-3xl dark:bg-emerald-500/10"></div>
 
                 <!-- Top Brand & Quick Actions Bar -->
                 <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200/60 dark:border-white/10">

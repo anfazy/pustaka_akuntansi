@@ -216,9 +216,9 @@ function initSpotlight(){
       if(rel<-1||rel>1){s.classList.add('hidden');s.classList.remove('flex');continue;}
       s.classList.remove('hidden');s.classList.add('flex');
       s.style.position=rel===0?'relative':'absolute';s.style.inset=rel===0?'':'0';s.style.pointerEvents=rel===0?'auto':'none';
-      const tx=(rel+pr)*100,dist=Math.min(1,Math.abs(rel+pr));
-      s.style.transform=`translate3d(${tx.toFixed(2)}%,0,0) scale(${(1-dist*0.08).toFixed(4)})`;
-      s.style.opacity=Math.max(0.15,1-dist*0.65).toFixed(3);
+      const tx=(rel+pr)*108,dist=Math.min(1,Math.abs(rel+pr));
+      s.style.transform=`translate3d(${tx.toFixed(2)}%,0,0)`;
+      s.style.opacity=Math.max(0,1-dist*1.12).toFixed(3);
     }
   },()=>{
     slides.forEach((s,i)=>{
@@ -250,19 +250,26 @@ function initSpotlight(){
   }
   w.goSpotlight=(i)=>go(i);w.stepSpotlight=(dl)=>go(idx+dl);
 
-  let drag=false,sx=0,lx=0,lt=0,vx=0;
+  let pending=false,drag=false,sx=0,sy=0,lx=0,lt=0,vx=0,pid=null;
   deck.addEventListener('pointerdown',(e)=>{
     if(!flags.spotlightInertia||isRed()||(e.target&&e.target.closest('button,a')))return;
-    drag=true;width=deck.clientWidth||340;sx=lx=e.clientX;lt=performance.now();vx=0;
-    spr.cancel();deck.classList.add('is-dragging');slides.forEach((s)=>wc(s,true));
-    try{deck.setPointerCapture(e.pointerId);}catch(_){}
+    pending=true;drag=false;pid=e.pointerId;width=deck.clientWidth||340;sx=lx=e.clientX;sy=e.clientY;lt=performance.now();vx=0;
   },{passive:true});
   deck.addEventListener('pointermove',(e)=>{
-    if(!drag)return;const now=performance.now();vx=(e.clientX-lx)/Math.max(1,now-lt);lx=e.clientX;lt=now;
-    let dx=e.clientX-sx;if((idx===0&&dx>0)||(idx===N-1&&dx<0))dx=Math.sign(dx)*(Math.abs(dx)/(1+Math.abs(dx)/110));
+    if(!pending&&!drag)return;
+    const rawDx=e.clientX-sx,rawDy=e.clientY-sy;
+    if(pending){
+      if(Math.abs(rawDy)>8&&Math.abs(rawDy)>=Math.abs(rawDx)){pending=false;return;}
+      if(Math.abs(rawDx)<=8||Math.abs(rawDx)<=Math.abs(rawDy)*1.15)return;
+      pending=false;drag=true;spr.cancel();deck.classList.add('is-dragging');slides.forEach((s)=>wc(s,true));
+      try{if(pid!==null)deck.setPointerCapture(pid);}catch(_){}
+    }
+    const now=performance.now();vx=(e.clientX-lx)/Math.max(1,now-lt);lx=e.clientX;lt=now;
+    let dx=rawDx;if((idx===0&&dx>0)||(idx===N-1&&dx<0))dx=Math.sign(dx)*(Math.abs(dx)/(1+Math.abs(dx)/110));
     spr.snap(dx);
   },{passive:true});
   const endDrag=()=>{
+    pending=false;
     if(!drag)return;drag=false;deck.classList.remove('is-dragging');
     const dx=spr.value,proj=dx+vx*160,thr=width*0.24;
     if(proj<-thr&&idx<N-1){idx++;spr.snap(dx+width);spr.setVelocity(vx*1000);spr.setTarget(0,'base');syncUI(1);}

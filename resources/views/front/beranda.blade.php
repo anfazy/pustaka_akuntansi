@@ -42,9 +42,6 @@
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 mb-7">
         <!-- LEFT / PRIMARY BENTO STAGE (7 COLS; Concentric 28px outer = 12px inner + 16px pad) -->
         <div class="lg:col-span-7 glass-card relative overflow-hidden rounded-[28px] p-4 flex flex-col justify-between">
-            <!-- Subtle Ambient Liquid Glow Orbs -->
-            <div class="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-400/20 blur-3xl dark:bg-emerald-500/15"></div>
-            <div class="pointer-events-none absolute -bottom-20 -left-16 h-44 w-44 rounded-full bg-amber-300/20 blur-3xl dark:bg-amber-400/10"></div>
 
             @if($student)
                 @php
@@ -180,7 +177,7 @@
             </div>
 
             <!-- Spotlight Carousel Slides -->
-            <div id="spotlightDeck" class="relative flex-1 flex items-center">
+            <div id="spotlightDeck" class="relative flex-1 flex items-center overflow-hidden rounded-[12px]">
                 @forelse($spotlightList as $idx => $sBook)
                     @php
                         $sCoverUrl = $sBook->cover_url;
