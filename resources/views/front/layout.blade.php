@@ -1321,8 +1321,8 @@
     <!-- SCROLL EDGE EFFECT (Top scrim beneath floating topbar) -->
     <div class="scroll-edge-top sidebar-transition pointer-events-none fixed inset-x-0 top-0 z-10 h-36 sm:h-16 lg:left-[252px]"></div>
 
-    <!-- FLOATING GLASS TOPBAR (Concentric 24px mobile = 16px inner + 8px pad; 25px pill desktop) -->
-    <header id="appHeader" class="glass-topbar sidebar-transition fixed left-3 right-3 top-3 z-20 flex flex-col gap-2 rounded-[24px] p-2 sm:left-4 sm:right-4 sm:top-4 sm:h-[50px] sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:rounded-[25px] sm:px-3.5 sm:py-0 lg:left-[264px] lg:right-4 lg:top-4">
+    <!-- FLOATING GLASS TOPBAR (Concentric 22px mobile = 14px inner + 8px pad; 25px pill desktop) -->
+    <header id="appHeader" class="glass-topbar sidebar-transition fixed left-3 right-3 top-3 z-20 flex flex-col gap-2 rounded-[22px] p-2 sm:left-4 sm:right-4 sm:top-4 sm:h-[50px] sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:rounded-[25px] sm:px-3.5 sm:py-0 lg:left-[264px] lg:right-4 lg:top-4">
         <!-- Mobile Top Row (Logo + Action Controls) / Desktop Leading Sidebar Toggle + Search + Actions -->
         <div class="flex w-full items-center justify-between gap-2 sm:contents">
             <!-- Desktop Apple sidebar.left Toolbar Button -->
@@ -1339,9 +1339,9 @@
                 </svg>
             </button>
 
-            <!-- Mobile Logo + Title (Concentric 16px inside 24px p-2 header, scaled cleanly without cropping) -->
-            <a href="{{ route('beranda') }}" class="flex min-h-[44px] min-w-[44px] items-center gap-2.5 min-w-0 lg:hidden active:scale-95 transition-transform">
-                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-[16px] bg-white p-[3px] shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
+            <!-- Mobile Logo + Title (44x44 matching theme toggle, concentric R1=14px inside R2=22px with D=8px) -->
+            <a href="{{ route('beranda') }}" class="flex h-11 sm:h-9 items-center gap-2.5 min-w-0 lg:hidden active:scale-95 transition-transform">
+                <span class="grid h-11 w-11 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-[14px] sm:rounded-[16px] bg-white p-1 sm:p-0.5 shadow-sm border border-slate-200/60 dark:border-white/20 overflow-hidden">
                     <img src="{{ asset('images/logo-perpustakaan-akuntansi.jpg') }}" alt="Logo Perpustakaan Jurusan Akuntansi" class="h-full w-full object-contain">
                 </span>
                 <span class="hidden min-[460px]:inline sm:hidden text-xs font-bold leading-tight text-slate-900 dark:text-white truncate">
@@ -1484,9 +1484,9 @@
             </div>
         </div>
 
-        <!-- Mobile Search Capsule (Concentric 16px inside 24px p-2 header, 44px min height) -->
+        <!-- Mobile Search Capsule (Concentric 14px inside 22px p-2 header, 44px min height) -->
         <form action="{{ route('katalog') }}" method="GET" class="w-full sm:hidden">
-            <div class="glass-field flex h-11 items-center gap-2.5 rounded-[16px] px-3.5">
+            <div class="glass-field flex h-11 items-center gap-2.5 rounded-[14px] px-3.5">
                 <svg class="h-4 w-4 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
                 </svg>
