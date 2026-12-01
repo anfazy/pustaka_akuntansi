@@ -89,7 +89,7 @@ class ActiveLoansWidget extends BaseWidget
                     ->sortable(),
             ])
             ->emptyStateHeading('Tidak ada buku yang sedang dipinjam')
-            ->emptyStateDescription('Semua koleksi saat ini tersedia di Ruang Baca Polines.')
+            ->emptyStateDescription('Semua koleksi saat ini tersedia di Perpustakaan Polines.')
             ->emptyStateIcon('heroicon-o-check-badge');
     }
 }

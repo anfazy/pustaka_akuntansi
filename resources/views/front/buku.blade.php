@@ -132,7 +132,7 @@
                         <span class="h-1.5 w-1.5 rounded-full {{ $availableToBook > 0 ? 'bg-emerald-500' : ($book->stok > 0 ? 'bg-amber-500' : 'bg-rose-500') }}"></span>
                         <span>
                             @if($availableToBook > 0)
-                                Siap dipinjam di Ruang Baca Jurusan
+                                Siap dipinjam di Perpustakaan Jurusan
                             @elseif($book->stok > 0)
                                 Seluruh eksemplar sedang menunggu pengambilan booking
                             @else
@@ -165,7 +165,7 @@
                         <a href="{{ route('masuk') }}" class="btn-amber-gold flex min-h-[44px] sm:min-h-[38px] items-center justify-center rounded-full px-5 text-[13px] font-semibold w-full sm:w-auto shadow-md">
                             Masuk untuk Meminjam Buku
                         </a>
-                        <span class="text-[11.5px] text-slate-500 font-medium">Durasi {{ $loanDuration }} hari kerja • Ambil fisik di ruang baca</span>
+                        <span class="text-[11.5px] text-slate-500 font-medium">Durasi {{ $loanDuration }} hari kerja • Ambil fisik di perpustakaan</span>
                     @endif
                 </div>
             </div>
@@ -176,7 +176,7 @@
     <section class="mt-8 max-w-3xl">
         <h2 class="text-[16px] font-bold tracking-tight text-slate-900 mb-2">Deskripsi</h2>
         <div class="text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
-            {{ $book->sinopsis ?? 'Buku koleksi ruang baca Jurusan Akuntansi Politeknik Negeri Semarang, memuat materi pembelajaran perkuliahan, teori akuntansi, dan studi kasus praktis.' }}
+            {{ $book->sinopsis ?? 'Buku koleksi perpustakaan Jurusan Akuntansi Politeknik Negeri Semarang, memuat materi pembelajaran perkuliahan, teori akuntansi, dan studi kasus praktis.' }}
         </div>
     </section>
 
@@ -249,7 +249,7 @@
                             <span class="font-semibold text-rose-600 dark:text-rose-400 tabular-nums">Rp {{ $book->collection_type === 'ta_skripsi' ? '300' : '200' }} / hari kerja</span>
                         </div>
                         <p class="pt-1.5 mt-1 border-t border-slate-200/60 dark:border-white/10 text-[11px] text-slate-500 dark:text-slate-400">
-                            *Masa pinjam mulai berjalan saat buku diambil di ruang baca dengan menitipkan 1 kartu jaminan (KTM/KTP/Asuransi).
+                            *Masa pinjam mulai berjalan saat buku diambil di perpustakaan dengan menitipkan 1 kartu jaminan (KTM/KTP/Asuransi).
                         </p>
                     </div>
 

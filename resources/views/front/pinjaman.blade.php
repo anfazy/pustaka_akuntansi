@@ -90,7 +90,7 @@
                     </p>
 
                     <p class="text-[12px] text-slate-500 dark:text-slate-400 tabular-nums">
-                        Ambil di ruang baca sebelum <strong class="font-semibold text-slate-800 dark:text-slate-200">{{ $deadline }}</strong>
+                        Ambil di perpustakaan sebelum <strong class="font-semibold text-slate-800 dark:text-slate-200">{{ $deadline }}</strong>
                     </p>
                 </div>
 
@@ -110,7 +110,7 @@
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z" /></svg>
                 </div>
                 <h2 class="text-[15px] font-bold text-slate-900">Belum ada booking aktif</h2>
-                <p class="text-[12.5px] text-slate-500 mt-1 max-w-sm">Pilih buku di katalog untuk memesan sebelum datang ke ruang baca.</p>
+                <p class="text-[12.5px] text-slate-500 mt-1 max-w-sm">Pilih buku di katalog untuk memesan sebelum datang ke perpustakaan.</p>
                 <a href="{{ route('katalog') }}" class="btn-emerald mt-3.5 inline-flex min-h-[44px] sm:min-h-[36px] items-center rounded-full px-5 sm:px-4 text-xs font-semibold">
                     Jelajahi Katalog
                 </a>
@@ -196,7 +196,7 @@
                         </span>
                     @else
                         <span class="text-[11.5px] font-semibold text-rose-600 dark:text-rose-400">
-                            Kembalikan di ruang baca
+                            Kembalikan di perpustakaan
                         </span>
                     @endif
                 </div>
@@ -301,7 +301,7 @@
                         {{ $successBookingCode }}
                     </div>
                     <p class="mt-2 text-[12px] leading-relaxed text-slate-500 dark:text-slate-300">
-                        Tunjukkan kode ini ke petugas di ruang baca sebelum <strong class="font-semibold text-slate-800 dark:text-slate-100">{{ $successDeadline }}</strong> (1&times;24 jam). Masa pinjam dimulai saat buku diambil.
+                        Tunjukkan kode ini ke petugas di perpustakaan sebelum <strong class="font-semibold text-slate-800 dark:text-slate-100">{{ $successDeadline }}</strong> (1&times;24 jam). Masa pinjam dimulai saat buku diambil.
                     </p>
                 </div>
 

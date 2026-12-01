@@ -27,7 +27,7 @@
         <div class="inline-flex items-center gap-2 rounded-full glass-card px-3 py-1 text-[11px] font-semibold shadow-sm">
             <span class="h-1.5 w-1.5 rounded-full {{ $isLibraryOpen ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
             <span class="text-slate-700 dark:text-slate-200">
-                {{ $isLibraryOpen ? 'Ruang Baca Buka Sekarang' : 'Ruang Baca Tutup' }}
+                {{ $isLibraryOpen ? 'Perpustakaan Buka Sekarang' : 'Perpustakaan Tutup' }}
             </span>
             <span class="text-slate-400">•</span>
             <span class="text-emerald-800 dark:text-emerald-400 font-bold">
@@ -123,7 +123,7 @@
                         </h2>
 
                         <p class="mt-2 text-slate-600 dark:text-slate-300 text-[12.5px] leading-relaxed max-w-lg">
-                            Jelajahi literatur Akuntansi, Perpajakan, Audit, hingga arsip Tugas Akhir &amp; Laporan PKL Polines. Pesan buku secara daring dan ambil langsung di ruang baca.
+                            Jelajahi koleksi buku Akuntansi, Perpajakan, Audit, hingga arsip Tugas Akhir &amp; Laporan PKL Polines. Pesan buku secara daring dan ambil langsung di perpustakaan.
                         </p>
                     </div>
 
@@ -379,7 +379,7 @@
 
             <div class="flex items-center justify-between gap-2.5 px-1">
                 <div class="min-w-0">
-                    <span class="block text-[12px] font-bold text-slate-900 truncate">Gedung Jurusan Akuntansi Polines (Griya HiMA)</span>
+                    <span class="block text-[12px] font-bold text-slate-900 truncate">Griya HiMA Polines</span>
                     <span class="block text-[11px] text-slate-500 truncate">Tembalang, Kota Semarang 50275</span>
                 </div>
                 <a href="https://maps.app.goo.gl/65DaCK38rPP5mJ459" target="_blank" rel="noopener noreferrer"
@@ -400,7 +400,7 @@
                     </span>
                     <span class="text-[11px] font-semibold text-slate-400">WIB</span>
                 </div>
-                <h3 class="text-[14px] font-bold tracking-tight text-slate-900">Jam Pelayanan Ruang Baca</h3>
+                <h3 class="text-[14px] font-bold tracking-tight text-slate-900">Jam Pelayanan Perpustakaan</h3>
                 <p class="mt-0.5 text-[11.5px] text-slate-500 leading-relaxed">Pengambilan booking dan pengembalian fisik dilayani sesuai jam operasional.</p>
             </div>
 

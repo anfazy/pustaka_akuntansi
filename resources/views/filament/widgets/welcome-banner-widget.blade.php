@@ -4,7 +4,7 @@
             <div class="pa-hero-top-row">
                 <span class="pa-hero-pill inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold">
                     <span>★</span>
-                    <span>Ruang Baca Jurusan Akuntansi Polines</span>
+                    <span>Perpustakaan Jurusan Akuntansi Polines</span>
                 </span>
                 <span class="pa-hero-date inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium">
                     <span>{{ $formattedDate }}</span>

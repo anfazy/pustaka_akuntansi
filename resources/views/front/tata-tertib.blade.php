@@ -27,7 +27,7 @@
                 Tata Tertib Perpustakaan
             </h1>
             <p class="mt-0.5 text-[12.5px] text-slate-600 dark:text-slate-300 leading-snug">
-                Aturan booking, jaminan kartu, perpanjangan, dan denda Ruang Baca Jurusan Akuntansi Polines.
+                Aturan booking, jaminan kartu, perpanjangan, dan denda Perpustakaan Jurusan Akuntansi Polines.
             </p>
         </div>
 
@@ -74,7 +74,7 @@
                         <h3 class="text-[13.5px] font-semibold text-slate-900">Booking lewat katalog</h3>
                     </div>
                     <p class="text-[12.5px] text-slate-600 dark:text-slate-300 leading-relaxed pl-8">
-                        Masuk akun mahasiswa, pilih buku yang tersedia, lalu ajukan pinjam untuk mendapat kode booking dan QR. Pesanan bisa dibatalkan lewat menu Pinjaman Saya.
+                        Masuk akun mahasiswa, pilih buku yang tersedia, lalu ajukan pinjam untuk mendapat kode booking. Pesanan bisa dibatalkan lewat menu Pinjaman Saya.
                     </p>
                 </article>
 
@@ -85,7 +85,7 @@
                         <h3 class="text-[13.5px] font-semibold text-slate-900">Ambil maksimal 1&times;24 jam</h3>
                     </div>
                     <p class="text-[12.5px] text-slate-600 dark:text-slate-300 leading-relaxed pl-8">
-                        Datang ke ruang baca maksimal <strong class="font-semibold text-slate-900">1&times;24 jam</strong> sesuai jam layanan. Tunjukkan kode booking dan titipkan satu kartu jaminan; masa pinjam dihitung sejak buku diambil. <strong class="font-semibold text-rose-600 dark:text-rose-400">Lewat batas waktu, booking hangus otomatis.</strong>
+                        Datang ke perpustakaan maksimal <strong class="font-semibold text-slate-900">1&times;24 jam</strong> sesuai jam layanan. Tunjukkan kode booking dan titipkan satu kartu jaminan; masa pinjam dihitung sejak buku diambil. <strong class="font-semibold text-rose-600 dark:text-rose-400">Lewat batas waktu, booking hangus otomatis.</strong>
                     </p>
                 </article>
 
@@ -104,7 +104,7 @@
                 <article class="rounded-[12px] bg-white/70 dark:bg-white/5 border border-white/85 dark:border-white/10 p-3.5">
                     <div class="flex items-center gap-2 mb-1.5">
                         <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-800 dark:bg-slate-600 text-white text-[11px] font-bold tabular-nums">4</span>
-                        <h3 class="text-[13.5px] font-semibold text-slate-900">Bayar denda di ruang baca</h3>
+                        <h3 class="text-[13.5px] font-semibold text-slate-900">Bayar denda di perpustakaan</h3>
                     </div>
                     <p class="text-[12.5px] text-slate-600 dark:text-slate-300 leading-relaxed pl-8">
                         Cek estimasi denda keterlambatan lewat menu Pinjaman Saya. Pelunasan dibayar langsung ke petugas di meja sirkulasi saat pengembalian buku.
@@ -213,7 +213,7 @@
 
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-white/75 dark:bg-white/10 border border-white/80 dark:border-white/10 px-3 py-1 text-[11.5px] font-semibold">
                     <span class="h-1.5 w-1.5 rounded-full {{ $isLibraryOpen ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500' }}"></span>
-                    <span>{{ $isLibraryOpen ? 'Ruang Baca Buka' : 'Ruang Baca Tutup' }}</span>
+                    <span>{{ $isLibraryOpen ? 'Perpustakaan Buka' : 'Perpustakaan Tutup' }}</span>
                 </span>
             </div>
 
