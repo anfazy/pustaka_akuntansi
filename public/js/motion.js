@@ -70,7 +70,8 @@ function killAnim(el){const a=aMap.get(el);if(a){try{a.cancel();}catch(_){}aMap.
 function waapi(el,kf,opts,onEnd){
   killAnim(el);if(!el||!el.animate){if(onEnd)onEnd();return null;}
   wc(el,true);const a=el.animate(kf,opts);aMap.set(el,a);
-  a.onfinish=()=>{wc(el,false);if(onEnd)onEnd();a.cancel();aMap.delete(el);};
+  a.onfinish=()=>{wc(el,false);if(aMap.get(el)===a)aMap.delete(el);if(onEnd)onEnd();a.cancel();};
+  a.oncancel=()=>{wc(el,false);if(aMap.get(el)===a)aMap.delete(el);};
   return a;
 }
 
@@ -280,8 +281,70 @@ function initSpotlight(){
   deck.addEventListener('pointerup',endDrag,{passive:true});deck.addEventListener('pointercancel',endDrag,{passive:true});
 }
 
-// Lightweight surfaces (pure CSS GPU hover/active; no pointermove tilt or tap getBoundingClientRect thrash)
-function initSurfaces(){w._lgSurf=true;}
+// Lightweight surfaces: one bounds read on press, clean release on up/cancel/scroll, no desktop hover sweep overwrite.
+let pressedSurface=null;
+function initSurfaces(){
+  if(w._lgSurf)return;
+  w._lgSurf=true;
+  const selector='.apple-press, .btn-emerald, .btn-glass, .liquid-chip, .liquid-icon-btn, .btn-yellow, .btn-amber-gold';
+  d.addEventListener('pointerdown',(e)=>{
+    if(isRed()||!e.target||!e.target.closest)return;
+    const el=e.target.closest(selector);
+    if(!el)return;
+    if(pressedSurface&&pressedSurface!==el){
+      clearTimeout(pressedSurface._lgSurfTimer);
+      pressedSurface.classList.remove('lg-press-surface','is-pressing');
+    }
+    clearTimeout(el._lgSurfTimer);
+    pressedSurface=el;
+    const box=el.getBoundingClientRect();
+    el.style.setProperty('--tap-x',`${Math.max(0,Math.min(box.width,e.clientX-box.left)).toFixed(1)}px`);
+    el.style.setProperty('--tap-y',`${Math.max(0,Math.min(box.height,e.clientY-box.top)).toFixed(1)}px`);
+    el.classList.add('lg-press-surface','is-pressing');
+  },{passive:true});
+  const release=()=>{
+    if(!pressedSurface)return;
+    const el=pressedSurface;pressedSurface=null;el.classList.remove('is-pressing');
+    clearTimeout(el._lgSurfTimer);
+    el._lgSurfTimer=setTimeout(()=>{el.classList.remove('lg-press-surface');},240);
+  };
+  d.addEventListener('pointerup',release,{passive:true});
+  d.addEventListener('pointercancel',release,{passive:true});
+  w.addEventListener('scroll',release,{passive:true});
+  w.addEventListener('blur',release,{passive:true});
+}
+
+let revealObserver=null;
+function initRevealMotion(){
+  if(isRed()||!flags.reveal||!('IntersectionObserver'in w))return;
+  if(!revealObserver){
+    revealObserver=new IntersectionObserver((entries)=>{
+      entries.forEach((entry)=>{
+        if(!entry.isIntersecting)return;
+        const el=entry.target;revealObserver.unobserve(el);
+        const delay=Number(el.dataset.lgMotionDelay||0);
+        const lite=isLite();
+        waapi(el,[
+          {opacity:0.55,transform:lite?'translate3d(0,8px,0)':'translate3d(0,12px,0)'},
+          {opacity:1,transform:'translate3d(0,0,0)'}
+        ],{duration:lite?170:260,delay,easing:lite?'ease-out':SP_E,fill:'none'});
+      });
+    },{threshold:0.06,rootMargin:'0px 0px -16px 0px'});
+  }
+  const vh=w.innerHeight||800;
+  const cardIndexes=new Map();
+  d.querySelectorAll('#appMainStage .apple-reveal, #appMainStage .lg-book-card').forEach((el)=>{
+    if(el.dataset.lgMotionObserved==='1'||el.tagName==='FOOTER'||el.closest('[data-shelf-panel]'))return;
+    el.dataset.lgMotionObserved='1';
+    // Skip elements already inside the initial viewport so initial paint and Back cache never flicker
+    if(el.getBoundingClientRect().top<=vh*0.92)return;
+    if(el.matches('.lg-book-card')){
+      const parent=el.parentElement,index=cardIndexes.get(parent)||0;
+      el.dataset.lgMotionDelay=String(Math.min(index,3)*22);cardIndexes.set(parent,index+1);
+    }
+    revealObserver.observe(el);
+  });
+}
 
 function setOrigin(pop,trig){
   if(!pop||!trig)return;const p=pop.getBoundingClientRect(),t=trig.getBoundingClientRect();if(!p.width||!p.height)return;
@@ -353,7 +416,7 @@ w.lgToast=(msg,type)=>{
 w.lgShakeField=(el)=>{if(el&&!isRed()){el.classList.remove('lg-shake');void el.offsetWidth;el.classList.add('lg-shake');}};
 
 function initPage(){
-  hookTabs();initScroll();initSurfaces();initSpotlight();hookPopovers();initCountUp();syncSidebar(true);
+  hookTabs();initScroll();initSurfaces();initRevealMotion();initSpotlight();hookPopovers();initCountUp();syncSidebar(true);
   const svg=d.querySelector('#notifMenuWrapper button svg');
   if(svg&&d.querySelector('#notifMenuWrapper span')&&!isRed()){svg.classList.remove('lg-bell-ring');void svg.getBoundingClientRect();svg.classList.add('lg-bell-ring');}
   d.querySelectorAll('.segment-track').forEach((tr)=>{measureSeg(tr);const act=tr.querySelector('a.bg-white,button[aria-selected="true"],button.is-active');if(act)morphSegmentThumb(tr,act,false);});

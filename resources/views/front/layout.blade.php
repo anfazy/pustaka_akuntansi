@@ -1195,8 +1195,8 @@
                 backdrop-filter: blur(18px) saturate(165%) !important;
                 -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
             }
-            .btn-emerald::after,
-            .btn-glass::after {
+            .btn-emerald:not(.lg-press-surface)::after,
+            .btn-glass:not(.lg-press-surface)::after {
                 display: none !important;
             }
             .spotlight-card:hover .spotlight-cover-3d {
