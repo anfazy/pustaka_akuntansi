@@ -133,7 +133,7 @@ class LoanAndBookEnhancementTest extends TestCase
         $this->assertFalse($overdueLoan->fresh()->isOverdue());
     }
 
-    public function test_deleting_active_loan_restores_book_stock(): void
+    public function test_active_loan_cannot_be_deleted_until_cancelled_which_restores_book_stock(): void
     {
         $book = Book::factory()->create(['stok' => 5]);
         $member = Member::factory()->create();
@@ -147,9 +147,16 @@ class LoanAndBookEnhancementTest extends TestCase
 
         $this->assertEquals(4, $book->fresh()->stok);
 
-        $loan->delete();
+        // Active loan cannot be deleted directly
+        $this->assertFalse((bool) $loan->delete());
+        $this->assertDatabaseHas('loans', ['id' => $loan->id]);
+        $this->assertEquals(4, $book->fresh()->stok);
 
+        // Cancelling restores stock, and cancelled record can then be deleted
+        $loan->update(['status' => 'dibatalkan']);
         $this->assertEquals(5, $book->fresh()->stok);
+        $this->assertTrue((bool) $loan->delete());
+        $this->assertDatabaseMissing('loans', ['id' => $loan->id]);
     }
 
     private function createActiveStudent(string $nim, string $email): Anggota
@@ -1090,25 +1097,27 @@ class LoanAndBookEnhancementTest extends TestCase
         ]);
         $this->assertEquals(3, $book->fresh()->stok);
 
-        // Delete actions are completely disabled / removed on LoanResource & EditLoan
+        // Non-cancelled loans cannot be deleted on LoanResource & EditLoan
         $this->assertFalse(LoanResource::canDelete($borrowedLoan));
-        $this->assertFalse(LoanResource::canDeleteAny());
 
         Livewire::test(ListLoans::class)
-            ->assertTableActionDoesNotExist('delete')
-            ->assertTableBulkActionDoesNotExist('delete');
+            ->assertTableActionHidden('delete', $borrowedLoan);
 
         Livewire::test(EditLoan::class, ['record' => $borrowedLoan->getRouteKey()])
-            ->assertActionDoesNotExist('delete')
+            ->assertActionHidden('delete')
             ->fillForm([
                 'status' => 'dibatalkan',
             ])
             ->call('save')
             ->assertHasNoFormErrors();
 
-        // Cancelling borrowed loan restores stock (3 -> 4)
+        // Cancelling borrowed loan restores stock (3 -> 4) and allows deleting the cancelled record
         $this->assertEquals('dibatalkan', $borrowedLoan->fresh()->status);
         $this->assertEquals(4, $book->fresh()->stok);
+        $this->assertTrue(LoanResource::canDelete($borrowedLoan->fresh()));
+
+        Livewire::test(ListLoans::class)
+            ->assertTableActionVisible('delete', $borrowedLoan->fresh());
 
         // 2. Cancelling a booking does not falsely inflate stock (stays 4)
         $bookedLoan = Loan::create([
