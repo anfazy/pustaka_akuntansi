@@ -15,16 +15,23 @@ class LibraryStatsWidget extends Widget
 
     protected static bool $isLazy = false;
 
-    protected int | string | array $columnSpan = 'full';
+    protected int|string|array $columnSpan = 'full';
 
     protected function getViewData(): array
     {
+        $overdueLoansCount = Loan::with('book.category')
+            ->whereIn('status', ['dipinjam', 'terlambat'])
+            ->where('is_lost', false)
+            ->get()
+            ->filter(fn (Loan $loan): bool => $loan->isOverdue())
+            ->count();
+
         return [
             'kategoriCount' => Category::count(),
             'judulCount' => Book::count(),
             'totalStok' => (int) Book::sum('stok'),
             'activeLoansCount' => Loan::whereIn('status', ['dipinjam', 'terlambat'])->count(),
-            'overdueLoansCount' => Loan::where('status', 'terlambat')->count(),
+            'overdueLoansCount' => $overdueLoansCount,
         ];
     }
 }

@@ -12,6 +12,7 @@ use App\Filament\Resources\CategoryResource\Pages\ListCategories;
 use App\Filament\Resources\LoanResource;
 use App\Filament\Resources\LoanResource\Pages\EditLoan;
 use App\Filament\Resources\LoanResource\Pages\ListLoans;
+use App\Mail\VerifyAnggotaEmail;
 use App\Models\Anggota;
 use App\Models\Book;
 use App\Models\BookCover;
@@ -23,6 +24,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -1168,5 +1170,109 @@ class LoanAndBookEnhancementTest extends TestCase
         $this->assertFalse($lostLoan->is_lost);
         $this->assertEquals(0, $lostLoan->fine_amount);
         $this->assertEquals(4, $book->fresh()->stok);
+    }
+
+    public function test_complete_student_to_admin_borrowing_and_return_flow(): void
+    {
+        Mail::fake();
+
+        $admin = User::factory()->create();
+        $category = Category::firstOrCreate(['slug' => 'pelajaran'], ['nama' => 'Pelajaran']);
+        $book = Book::create([
+            'category_id' => $category->id,
+            'collection_type' => 'umum',
+            'judul' => 'Auditing Modern Edisi Lengkap',
+            'penulis' => 'Boynton & Johnson',
+            'penerbit' => 'Erlangga',
+            'tahun_terbit' => 2024,
+            'stok' => 2,
+        ]);
+
+        // 1. Register new student
+        $registerResponse = $this->post(route('daftar.proses'), [
+            'nama' => 'Citra Ayu',
+            'nim_no_anggota' => '4.41.24.0.65',
+            'kelas' => 'AKT-3A',
+            'program_studi' => 'Akuntansi (D3)',
+            'tahun_angkatan' => '2024',
+            'no_hp' => '081234567865',
+            'email' => 'citra.ayu@mhs.polines.ac.id',
+            'alamat' => 'Tembalang',
+            'kota' => 'Kota Semarang',
+            'password' => 'RahasiaPolines8',
+            'password_confirmation' => 'RahasiaPolines8',
+        ]);
+        $registerResponse->assertRedirect(route('verifikasi.notice'));
+
+        $verificationUrl = null;
+        Mail::assertSent(VerifyAnggotaEmail::class, function (VerifyAnggotaEmail $mail) use (&$verificationUrl): bool {
+            $verificationUrl = $mail->verificationUrl;
+
+            return $mail->hasTo('citra.ayu@mhs.polines.ac.id');
+        });
+        $this->assertNotNull($verificationUrl);
+
+        // 2. Verify email & confirm logout -> login flow
+        $this->get($verificationUrl)->assertRedirect(route('beranda'));
+        $student = Anggota::where('nim_no_anggota', '4.41.24.0.65')->firstOrFail();
+        $this->assertNotNull($student->email_verified_at);
+
+        $this->post(route('keluar'))->assertRedirect(route('beranda'));
+        $this->assertNull(session('student_id'));
+
+        // Guest visiting /pinjaman gets warning flash rendered cleanly on /masuk
+        $this->get(route('pinjaman'))->assertRedirect(route('masuk'));
+        $this->get(route('masuk'))->assertOk()->assertSee('Silakan masuk untuk melihat pinjaman Anda.');
+
+        // Password fallback ('password123' / NIM) MUST NOT bypass an account with a real password
+        $this->post(route('masuk.proses'), [
+            'nim' => '4.41.24.0.65',
+            'password' => '4.41.24.0.65',
+        ])->assertSessionHas('error');
+        $this->assertNull(session('student_id'));
+
+        // Real password succeeds
+        $this->post(route('masuk.proses'), [
+            'nim' => '4.41.24.0.65',
+            'password' => 'RahasiaPolines8',
+        ])->assertRedirect(route('beranda'));
+        $this->assertEquals($student->id, session('student_id'));
+
+        // 3. Browse catalog & book detail, then submit booking
+        $this->get(route('katalog', ['q' => 'Auditing']))->assertOk()->assertSee('Auditing Modern Edisi Lengkap');
+        $this->get(route('buku.detail', $book->id))->assertOk()->assertSee('Auditing Modern Edisi Lengkap');
+
+        $bookingResponse = $this->post(route('buku.booking', $book->id));
+        $loan = Loan::where('anggota_id', $student->id)->where('book_id', $book->id)->firstOrFail();
+        $bookingResponse->assertRedirect(route('pinjaman', ['tab' => 'siap', 'success_booking' => $loan->booking_code]));
+        $this->assertEquals('booked', $loan->status);
+        $this->assertEquals(2, $book->fresh()->stok);
+
+        // 4. Admin confirms physical pickup via ListLoans action (stock 2 -> 1)
+        $this->actingAs($admin);
+        Livewire::test(ListLoans::class)
+            ->callTableAction('konfirmasiAmbil', $loan, ['card_type' => 'KTM'])
+            ->assertHasNoTableActionErrors();
+
+        $loan->refresh();
+        $this->assertEquals('dipinjam', $loan->status);
+        $this->assertEquals(1, $book->fresh()->stok);
+
+        // 5. Student views active loan & extends duration once
+        $this->get(route('pinjaman', ['tab' => 'dipinjam']))->assertOk()->assertSee('Auditing Modern Edisi Lengkap');
+        $this->post(route('pinjaman.perpanjang', $loan->id))->assertSessionHas('success');
+        $this->assertTrue($loan->fresh()->is_extended);
+
+        // 6. Admin confirms return (stock 1 -> 2), student sees it in Riwayat
+        Livewire::test(ListLoans::class)
+            ->callTableAction('kembalikanBuku', $loan->fresh())
+            ->assertHasNoTableActionErrors();
+
+        $this->assertEquals('dikembalikan', $loan->fresh()->status);
+        $this->assertEquals(2, $book->fresh()->stok);
+
+        $this->get(route('riwayat'))->assertOk()->assertSee('Auditing Modern Edisi Lengkap');
+        $this->post(route('keluar'))->assertRedirect(route('beranda'));
+        $this->assertNull(session('student_id'));
     }
 }

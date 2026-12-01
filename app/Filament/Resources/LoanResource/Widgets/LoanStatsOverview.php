@@ -10,16 +10,17 @@ class LoanStatsOverview extends BaseWidget
 {
     protected function getStats(): array
     {
-        $bookedCount = Loan::where('status', 'booked')->count();
+        $bookedCount = Loan::where('status', 'booked')
+            ->where('created_at', '>=', now()->subHours(24))
+            ->count();
 
         $activeCount = Loan::whereIn('status', ['dipinjam', 'terlambat'])->count();
 
-        $overdueThreshold = today()->subDays(7)->toDateString();
-        $overdueCount = Loan::where('status', 'terlambat')
-            ->orWhere(function ($query) use ($overdueThreshold) {
-                $query->where('status', 'dipinjam')
-                    ->where('tanggal_pinjam', '<', $overdueThreshold);
-            })
+        $overdueCount = Loan::with('book.category')
+            ->whereIn('status', ['dipinjam', 'terlambat'])
+            ->where('is_lost', false)
+            ->get()
+            ->filter(fn (Loan $loan): bool => $loan->isOverdue())
             ->count();
 
         $returnedLoans = Loan::where('status', 'dikembalikan')->get(['fine_amount', 'late_fine_amount', 'lost_fine_amount', 'is_lost', 'lost_compensation_type']);

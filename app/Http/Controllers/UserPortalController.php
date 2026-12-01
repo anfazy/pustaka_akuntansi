@@ -757,10 +757,8 @@ class UserPortalController extends Controller
         $isValidPassword = false;
         if (! empty($student->password)) {
             $isValidPassword = Hash::check($password, $student->password);
-        }
-
-        // Fallback for demo / development convenience if password is 'password123' or equals NIM
-        if (! $isValidPassword && ($password === 'password123' || $password === $nim)) {
+        } elseif ($password === 'password123' || $password === $nim) {
+            // Fallback hanya untuk akun anggota lama/impor yang belum memiliki kata sandi.
             $isValidPassword = true;
             $student->password = Hash::make($password);
             $student->save();
