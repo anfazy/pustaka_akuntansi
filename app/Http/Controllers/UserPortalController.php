@@ -42,13 +42,7 @@ class UserPortalController extends Controller
      */
     protected function syncStudentLoansStatus(Anggota $student): void
     {
-        Loan::where('status', 'booked')
-            ->where(function ($q) use ($student) {
-                $q->where('member_nim', $student->nim_no_anggota)
-                    ->orWhere('anggota_id', $student->id);
-            })
-            ->where('created_at', '<', now()->subHours(24))
-            ->update(['status' => 'dibatalkan']);
+        Loan::expireStaleBookings(anggotaId: $student->id, memberNim: $student->nim_no_anggota);
 
         Loan::with('book')
             ->where(function ($q) use ($student) {
@@ -439,14 +433,10 @@ class UserPortalController extends Controller
         $book = Book::with('category')->findOrFail($id);
 
         // Hanguskan booking buku ini yang sudah melewati batas 1x24 jam agar stok booking akurat
-        Loan::where('book_id', $book->id)
-            ->where('status', 'booked')
-            ->where('created_at', '<', now()->subHours(24))
-            ->update(['status' => 'dibatalkan']);
+        Loan::expireStaleBookings(bookId: $book->id);
+        $book->refresh();
 
-        $activeBookingsCount = Loan::where('book_id', $book->id)
-            ->where('status', 'booked')
-            ->count();
+        $activeBookingsCount = 0;
 
         $relatedBooks = Book::with('category')
             ->where('id', '!=', $book->id)
@@ -488,22 +478,12 @@ class UserPortalController extends Controller
         $result = DB::transaction(function () use ($student, $id): array {
             $book = Book::whereKey($id)->lockForUpdate()->firstOrFail();
 
-            // Hanguskan booking > 24 jam untuk buku ini agar perhitungan kuota booking akurat
-            Loan::where('book_id', $book->id)
-                ->where('status', 'booked')
-                ->where('created_at', '<', now()->subHours(24))
-                ->update(['status' => 'dibatalkan']);
+            // Hanguskan booking > 24 jam untuk buku ini agar stok kembali tersedia
+            Loan::expireStaleBookings(bookId: $book->id);
+            $book->refresh();
 
             if ($book->stok <= 0) {
-                return ['error' => 'Maaf, stok eksemplar buku ini sedang habis.'];
-            }
-
-            $activeBookingsForBook = Loan::where('book_id', $book->id)
-                ->where('status', 'booked')
-                ->count();
-
-            if (($book->stok - $activeBookingsForBook) <= 0) {
-                return ['error' => 'Maaf, seluruh eksemplar buku ini sedang di-booking oleh mahasiswa lain.'];
+                return ['error' => 'Maaf, stok eksemplar buku ini sedang habis atau sudah di-booking.'];
             }
 
             // Check active loans count (max 2 books)

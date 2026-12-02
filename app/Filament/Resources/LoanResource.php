@@ -58,10 +58,8 @@ class LoanResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        // 1. Otomatis batalkan booking dari web mahasiswa yang tidak diambil melebihi 1x24 jam
-        static::getModel()::where('status', 'booked')
-            ->where('created_at', '<', now()->subHours(24))
-            ->update(['status' => 'dibatalkan']);
+        // 1. Otomatis batalkan booking dari web mahasiswa yang tidak diambil melebihi 1x24 jam (sekaligus kembalikan stok)
+        Loan::expireStaleBookings();
 
         // 2. Sinkronisasi otomatis dua arah antara 'dipinjam' dan 'terlambat' sesuai tanggal jatuh tempo
         static::getModel()::with('book')
@@ -740,13 +738,13 @@ class LoanResource extends Resource
                             ->required(),
                     ])
                     ->modalHeading(fn (Loan $record): string => "Konfirmasi Buku Diambil ({$record->booking_code})")
-                    ->modalDescription(fn (Loan $record): string => "Pilih kartu identitas yang dijaminkan oleh {$record->anggota?->nama} (NIM: {$record->member_nim} • Kelas: ".($record->anggota?->kelas ?? '-').'). Stok buku akan otomatis berkurang 1 dan status langsung berubah menjadi Dipinjam.')
+                    ->modalDescription(fn (Loan $record): string => "Pilih kartu identitas yang dijaminkan oleh {$record->anggota?->nama} (NIM: {$record->member_nim} • Kelas: ".($record->anggota?->kelas ?? '-').'). Status akan langsung berubah menjadi Dipinjam (stok sudah dipesan saat booking).')
                     ->modalSubmitActionLabel('Ya, Buku Diambil')
                     ->action(function (Loan $record, array $data): void {
-                        if (($record->book?->stok ?? 0) <= 0) {
+                        if (! $record->book) {
                             Notification::make()
-                                ->title('Stok Buku Habis')
-                                ->body('Tidak dapat memproses pengambilan karena stok buku saat ini 0.')
+                                ->title('Data Buku Tidak Ditemukan')
+                                ->body('Tidak dapat memproses pengambilan karena data buku tidak ditemukan.')
                                 ->danger()
                                 ->send();
 

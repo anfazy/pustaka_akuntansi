@@ -1121,7 +1121,7 @@ class LoanAndBookEnhancementTest extends TestCase
         Livewire::test(ListLoans::class)
             ->assertTableActionVisible('delete', $borrowedLoan->fresh());
 
-        // 2. Cancelling a booking does not falsely inflate stock (stays 4)
+        // 2. Creating a booking immediately reserves stock (4 -> 3), and cancelling restores stock (3 -> 4)
         $bookedLoan = Loan::create([
             'book_id' => $book->id,
             'anggota_id' => $student->id,
@@ -1130,7 +1130,7 @@ class LoanAndBookEnhancementTest extends TestCase
             'status' => 'booked',
             'tanggal_pinjam' => now()->toDateString(),
         ]);
-        $this->assertEquals(4, $book->fresh()->stok);
+        $this->assertEquals(3, $book->fresh()->stok);
 
         Livewire::test(ListLoans::class)
             ->callTableAction('batalkanBooking', $bookedLoan)
@@ -1246,9 +1246,9 @@ class LoanAndBookEnhancementTest extends TestCase
         $loan = Loan::where('anggota_id', $student->id)->where('book_id', $book->id)->firstOrFail();
         $bookingResponse->assertRedirect(route('pinjaman', ['tab' => 'siap', 'success_booking' => $loan->booking_code]));
         $this->assertEquals('booked', $loan->status);
-        $this->assertEquals(2, $book->fresh()->stok);
+        $this->assertEquals(1, $book->fresh()->stok);
 
-        // 4. Admin confirms physical pickup via ListLoans action (stock 2 -> 1)
+        // 4. Admin confirms physical pickup via ListLoans action (stock already reserved on booking, stays 1)
         $this->actingAs($admin);
         Livewire::test(ListLoans::class)
             ->callTableAction('konfirmasiAmbil', $loan, ['card_type' => 'KTM'])
@@ -1274,5 +1274,72 @@ class LoanAndBookEnhancementTest extends TestCase
         $this->get(route('riwayat'))->assertOk()->assertSee('Auditing Modern Edisi Lengkap');
         $this->post(route('keluar'))->assertRedirect(route('beranda'));
         $this->assertNull(session('student_id'));
+    }
+
+    public function test_booking_reserves_stock_to_zero_and_shared_transaction_codes_stay_sequential_from_001(): void
+    {
+        $admin = User::factory()->create();
+        $studentA = $this->createActiveStudent('4.41.24.0.81', 'mhs81@mhs.polines.ac.id');
+        $studentB = $this->createActiveStudent('4.41.24.0.82', 'mhs82@mhs.polines.ac.id');
+
+        $bookOne = Book::factory()->create(['stok' => 1, 'judul' => 'Buku Stok Satu']);
+        $bookTwo = Book::factory()->create(['stok' => 2, 'judul' => 'Buku Stok Dua']);
+
+        // 1. First transaction from User booking gets AKT-0001 and immediately drops stok 1 -> 0
+        $this->withSession(['student_id' => $studentA->id])
+            ->post(route('buku.booking', $bookOne->id))
+            ->assertRedirect();
+
+        $loan1 = Loan::where('anggota_id', $studentA->id)->firstOrFail();
+        $this->assertEquals('AKT-0001', $loan1->booking_code);
+        $this->assertEquals(0, $bookOne->fresh()->stok);
+
+        // User & Admin both see 0 / Habis
+        $this->get(route('buku.detail', $bookOne->id))->assertOk()->assertSee('Sedang Habis');
+        $this->actingAs($admin);
+        Livewire::test(ListBooks::class)->assertSee('Habis (0)');
+
+        // 2. Second transaction created directly by Admin continues sequence -> AKT-0002
+        $loan2 = Loan::create([
+            'book_id' => $bookTwo->id,
+            'anggota_id' => $studentB->id,
+            'member_nim' => $studentB->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dipinjam',
+            'tanggal_pinjam' => today()->toDateString(),
+        ]);
+        $this->assertEquals('AKT-0002', $loan2->booking_code);
+
+        // 3. Even if a higher auto-increment ID existed previously and was deleted, sequence follows highest AKT-XXXX (AKT-0003)
+        $tempCancelled = Loan::create([
+            'id' => 45,
+            'booking_code' => 'AKT-0045',
+            'book_id' => $bookTwo->id,
+            'anggota_id' => $studentB->id,
+            'member_nim' => $studentB->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'dibatalkan',
+            'tanggal_pinjam' => today()->toDateString(),
+        ]);
+        $tempCancelled->delete();
+
+        $loan3 = Loan::create([
+            'book_id' => $bookTwo->id,
+            'anggota_id' => $studentA->id,
+            'member_nim' => $studentA->nim_no_anggota,
+            'card_type' => 'KTM',
+            'status' => 'booked',
+            'tanggal_pinjam' => today()->toDateString(),
+        ]);
+        $this->assertEquals('AKT-0003', $loan3->booking_code);
+
+        // 4. Cancelling user booking restores stok 0 -> 1 and allows pickup on remaining booking
+        $this->withSession(['student_id' => $studentA->id])
+            ->post(route('pinjaman.batal', $loan1->id))
+            ->assertSessionHas('success');
+
+        $this->assertEquals('dibatalkan', $loan1->fresh()->status);
+        $this->assertEquals(1, $bookOne->fresh()->stok);
+        $this->get(route('buku.detail', $bookOne->id))->assertOk()->assertSee('Tersedia 1 Eksemplar');
     }
 }

@@ -109,9 +109,9 @@ class Loan extends Model
             $loan->fine_amount = $loan->late_fine_amount + $loan->lost_fine_amount;
         });
 
-        // 1. Saat transaksi baru dibuat: stok berkurang HANYA jika langsung dipinjam/terlambat (bukan booked/dibatalkan)
+        // 1. Saat transaksi baru dibuat: stok berkurang saat status 'booked', 'dipinjam', atau 'terlambat'
         static::created(function (Loan $loan): void {
-            if (in_array($loan->status, ['dipinjam', 'terlambat'])) {
+            if (in_array($loan->status, ['booked', 'dipinjam', 'terlambat'])) {
                 if ($loan->book && $loan->book->stok > 0) {
                     $loan->book->decrement('stok');
                 }
@@ -125,7 +125,9 @@ class Loan extends Model
 
             $wasBorrowed = in_array($originalStatus, ['dipinjam', 'terlambat']);
             $nowReturned = $newStatus === 'dikembalikan';
-            $nowBorrowed = in_array($newStatus, ['dipinjam', 'terlambat']);
+
+            $wasReservedOrBorrowed = in_array($originalStatus, ['booked', 'dipinjam', 'terlambat']);
+            $nowReservedOrBorrowed = in_array($newStatus, ['booked', 'dipinjam', 'terlambat']);
 
             $wasLostWithoutReplace = $originalStatus === 'dikembalikan'
                 && (bool) $loan->getOriginal('is_lost')
@@ -134,8 +136,8 @@ class Loan extends Model
                 && (bool) $loan->is_lost
                 && $loan->lost_compensation_type !== self::LOST_COMPENSATION_REPLACE_BOOK;
 
-            $wasStockOut = $wasBorrowed || $wasLostWithoutReplace;
-            $nowStockOut = $nowBorrowed || $nowLostWithoutReplace;
+            $wasStockOut = $wasReservedOrBorrowed || $wasLostWithoutReplace;
+            $nowStockOut = $nowReservedOrBorrowed || $nowLostWithoutReplace;
 
             if ($wasBorrowed && $nowReturned) {
                 if (empty($loan->tanggal_kembali)) {
@@ -178,17 +180,51 @@ class Loan extends Model
             return $loan->status === 'dibatalkan';
         });
 
-        // 4. Jika data peminjaman aktif dihapus: kembalikan stok buku jika tidak hilang
+        // 4. Jika data peminjaman/booking aktif dihapus: kembalikan stok buku jika tidak hilang
         static::deleted(function (Loan $loan): void {
-            if (in_array($loan->status, ['dipinjam', 'terlambat']) && ! $loan->is_lost) {
+            if (in_array($loan->status, ['booked', 'dipinjam', 'terlambat']) && ! $loan->is_lost) {
                 $loan->book?->increment('stok');
             }
         });
     }
 
     /**
-     * Menghasilkan nomor urut transaksi & booking yang selalu maju berdasarkan ID database.
-     * Meskipun transaksi terakhir dibatalkan dan dihapus, nomor tidak akan pernah dipakai ulang.
+     * Batalkan booking yang melewati batas 1x24 jam melalui model update agar stok otomatis kembali.
+     */
+    public static function expireStaleBookings(?int $bookId = null, ?int $anggotaId = null, ?string $memberNim = null): int
+    {
+        $query = static::with('book')
+            ->where('status', 'booked')
+            ->where('created_at', '<', now()->subHours(24));
+
+        if ($bookId !== null) {
+            $query->where('book_id', $bookId);
+        }
+
+        if ($anggotaId !== null || $memberNim !== null) {
+            $query->where(function ($q) use ($anggotaId, $memberNim): void {
+                if ($anggotaId !== null) {
+                    $q->where('anggota_id', $anggotaId);
+                }
+                if ($memberNim !== null) {
+                    $anggotaId !== null
+                        ? $q->orWhere('member_nim', $memberNim)
+                        : $q->where('member_nim', $memberNim);
+                }
+            });
+        }
+
+        $expiredLoans = $query->get();
+        foreach ($expiredLoans as $loan) {
+            $loan->update(['status' => 'dibatalkan']);
+        }
+
+        return $expiredLoans->count();
+    }
+
+    /**
+     * Menghasilkan nomor urut transaksi & booking yang selalu berurutan (AKT-0001, AKT-0002, dst.)
+     * dari kode tertinggi yang ada, saling terhubung antara transaksi Admin dan booking User.
      */
     public static function generateNextSequentialCode(): string
     {
@@ -206,9 +242,7 @@ class Loan extends Model
             }
         }
 
-        // Ambil juga ID terbesar di tabel loans (auto-increment tidak turun meski baris dihapus)
-        $maxId = (int) static::max('id');
-        $nextNumber = max($maxCodeNumber, $maxId) + 1;
+        $nextNumber = $maxCodeNumber + 1;
 
         do {
             $candidate = 'AKT-'.str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
