@@ -425,7 +425,7 @@
                     </svg>
                 </span>
                 <h3 class="text-[14px] font-bold tracking-tight text-slate-900">Bantuan Pustakawan</h3>
-                <p class="mt-0.5 text-[11.5px] text-slate-500 leading-relaxed">Layanan cetak, konsultasi koleksi, atau reset akun anggota.</p>
+                <p class="mt-0.5 text-[11.5px] text-slate-500 leading-relaxed">layanan print, denda, atau reset sandi akun.</p>
             </div>
 
             <div class="space-y-1.5">
