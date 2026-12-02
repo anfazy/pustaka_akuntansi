@@ -54,6 +54,8 @@ Route::get('/pinjaman', [UserPortalController::class, 'pinjaman'])->name('pinjam
 Route::post('/pinjaman/{id}/batal', [UserPortalController::class, 'cancelBooking'])->name('pinjaman.batal');
 Route::post('/pinjaman/{id}/perpanjang', [UserPortalController::class, 'extendLoan'])->name('pinjaman.perpanjang');
 Route::get('/riwayat', [UserPortalController::class, 'riwayat'])->name('riwayat');
+Route::get('/ganti-sandi', [UserPortalController::class, 'editPassword'])->name('sandi.edit');
+Route::post('/ganti-sandi', [UserPortalController::class, 'updatePassword'])->name('sandi.update');
 
 // Student Authentication
 Route::get('/masuk', [UserPortalController::class, 'masuk'])->name('masuk');

@@ -1057,6 +1057,60 @@ class UserPortalController extends Controller
     }
 
     /**
+     * Halaman Ganti Kata Sandi Mahasiswa.
+     */
+    public function editPassword(): View|RedirectResponse
+    {
+        $student = $this->getStudent();
+        if (! $student) {
+            return redirect()->route('masuk')->with('warning', 'Silakan masuk terlebih dahulu untuk mengganti kata sandi Anda.');
+        }
+
+        return view('front.ganti-sandi', [
+            'student' => $student,
+        ]);
+    }
+
+    /**
+     * Proses Pembaruan Kata Sandi Mahasiswa.
+     */
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $student = $this->getStudent();
+        if (! $student) {
+            return redirect()->route('masuk')->with('warning', 'Silakan masuk terlebih dahulu untuk mengganti kata sandi Anda.');
+        }
+
+        $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed', 'different:current_password'],
+        ], [
+            'current_password.required' => 'Kata sandi saat ini wajib diisi.',
+            'password.required' => 'Kata sandi baru wajib diisi.',
+            'password.min' => 'Kata sandi baru minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
+            'password.different' => 'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+        ]);
+
+        $currentPassword = (string) $request->input('current_password');
+        $isValidCurrent = ! empty($student->password)
+            ? Hash::check($currentPassword, $student->password)
+            : ($currentPassword === $student->nim_no_anggota || $currentPassword === 'password123');
+
+        if (! $isValidCurrent) {
+            return back()->withErrors([
+                'current_password' => 'Kata sandi saat ini tidak sesuai.',
+            ]);
+        }
+
+        $student->password = Hash::make((string) $request->input('password'));
+        $student->save();
+
+        return redirect()->route('beranda')
+            ->with('success', 'Kata sandi berhasil diperbarui! Gunakan kata sandi baru saat masuk berikutnya.');
+    }
+
+    /**
      * Keluar (Logout).
      */
     public function keluar(Request $request): RedirectResponse

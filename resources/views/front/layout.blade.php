@@ -1305,7 +1305,16 @@
 
         @if(session('student_id'))
             <!-- Bottom Widget in Sidebar -->
-            <div class="mt-auto pt-3 border-t border-slate-200/50 dark:border-white/10">
+            <div class="mt-auto pt-3 border-t border-slate-200/50 dark:border-white/10 space-y-1">
+                <a href="{{ route('sandi.edit') }}"
+                   data-no-pjax
+                   title="Ganti Kata Sandi"
+                   class="flex h-9 items-center gap-2.5 rounded-full px-3 text-[13px] text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400 transition-all duration-200 active:scale-[0.95] hover:bg-white/50 dark:hover:bg-white/5">
+                    <svg class="h-[17px] w-[17px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+                    </svg>
+                    <span class="sidebar-text">Ganti Kata Sandi</span>
+                </a>
                 <a href="{{ route('keluar') }}"
                    title="Keluar"
                    class="flex h-9 items-center gap-2.5 rounded-full px-3 text-[13px] text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 transition-all duration-200 active:scale-[0.95] hover:bg-rose-50 dark:hover:bg-rose-950/30">
@@ -1575,6 +1584,12 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 Riwayat
+            </a>
+            <a href="{{ route('sandi.edit') }}" data-no-pjax class="flex min-h-[44px] items-center gap-2.5 rounded-[16px] px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-slate-800">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+                </svg>
+                Ganti Kata Sandi
             </a>
             <div class="my-1 border-t border-slate-200/80 dark:border-slate-700/80"></div>
             <a href="{{ route('keluar') }}" class="flex min-h-[44px] items-center gap-2.5 rounded-[16px] px-3 py-2 text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">
@@ -2527,7 +2542,7 @@
 
         function isPjaxEligible(urlObj) {
             if (urlObj.origin !== window.location.origin) return false;
-            const excludedPrefixes = ['/masuk', '/daftar', '/keluar', '/admin'];
+            const excludedPrefixes = ['/masuk', '/daftar', '/keluar', '/ganti-sandi', '/verifikasi-email', '/admin'];
             return !excludedPrefixes.some(function(prefix) {
                 return urlObj.pathname === prefix || urlObj.pathname.startsWith(prefix + '/');
             });

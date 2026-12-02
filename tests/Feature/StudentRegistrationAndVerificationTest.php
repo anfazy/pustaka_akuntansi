@@ -186,4 +186,82 @@ class StudentRegistrationAndVerificationTest extends TestCase
         });
         Mail::assertNothingSent();
     }
+
+    public function test_authenticated_student_can_change_password_and_login_with_new_password(): void
+    {
+        // Guest cannot access /ganti-sandi
+        $this->get(route('sandi.edit'))
+            ->assertRedirect(route('masuk'))
+            ->assertSessionHas('warning');
+
+        $anggota = Anggota::create([
+            'nama' => 'Dewi Lestari',
+            'nim_no_anggota' => '4.41.24.0.66',
+            'kelas' => 'AKT-3A',
+            'program_studi' => 'Akuntansi (D3)',
+            'tahun_angkatan' => 2024,
+            'no_hp' => '081234567866',
+            'email' => 'dewi@mhs.polines.ac.id',
+            'email_verified_at' => now(),
+            'password' => Hash::make('SandiLama8'),
+            'status' => 'active',
+            'alamat' => 'Tembalang',
+            'kota' => 'Kota Semarang',
+        ]);
+
+        // Logged-in student sees Ganti Kata Sandi entry and form
+        $this->withSession(['student_id' => $anggota->id])
+            ->get(route('beranda'))
+            ->assertOk()
+            ->assertSee('Ganti Kata Sandi');
+
+        $this->withSession(['student_id' => $anggota->id])
+            ->get(route('sandi.edit'))
+            ->assertOk()
+            ->assertSee('Kata Sandi Saat Ini');
+
+        // Wrong current password rejected
+        $this->withSession(['student_id' => $anggota->id])
+            ->post(route('sandi.update'), [
+                'current_password' => 'SalahTotal8',
+                'password' => 'SandiBaru9',
+                'password_confirmation' => 'SandiBaru9',
+            ])
+            ->assertSessionHasErrors(['current_password']);
+
+        // Identical new password rejected
+        $this->withSession(['student_id' => $anggota->id])
+            ->post(route('sandi.update'), [
+                'current_password' => 'SandiLama8',
+                'password' => 'SandiLama8',
+                'password_confirmation' => 'SandiLama8',
+            ])
+            ->assertSessionHasErrors(['password']);
+
+        // Valid change succeeds
+        $this->withSession(['student_id' => $anggota->id])
+            ->post(route('sandi.update'), [
+                'current_password' => 'SandiLama8',
+                'password' => 'SandiBaru9',
+                'password_confirmation' => 'SandiBaru9',
+            ])
+            ->assertRedirect(route('beranda'))
+            ->assertSessionHas('success');
+
+        $this->assertTrue(Hash::check('SandiBaru9', $anggota->fresh()->password));
+
+        // Logout -> old password fails -> new password succeeds
+        $this->post(route('keluar'));
+
+        $this->post(route('masuk.proses'), [
+            'nim' => '4.41.24.0.66',
+            'password' => 'SandiLama8',
+        ])->assertSessionHas('error');
+
+        $this->post(route('masuk.proses'), [
+            'nim' => '4.41.24.0.66',
+            'password' => 'SandiBaru9',
+        ])->assertRedirect(route('beranda'));
+        $this->assertEquals($anggota->id, session('student_id'));
+    }
 }
