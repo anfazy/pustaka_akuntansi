@@ -123,7 +123,7 @@
                         </h2>
 
                         <p class="mt-2 text-slate-600 dark:text-slate-300 text-[12.5px] leading-relaxed max-w-lg">
-                            Jelajahi koleksi buku Akuntansi, Perpajakan, Audit, hingga arsip Tugas Akhir &amp; Laporan PKL Polines. Pesan buku secara daring dan ambil langsung di perpustakaan.
+                            Jelajahi koleksi buku Fiksi, Pelajaran, hingga arsip Tugas Akhir &amp; Laporan PKL Polines. Pesan buku secara daring dan ambil langsung di perpustakaan.
                         </p>
                     </div>
 
