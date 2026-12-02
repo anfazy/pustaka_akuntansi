@@ -237,7 +237,7 @@
                     <div>
                         <h3 class="text-[13.5px] font-semibold text-slate-900">Kontak Pustakawan</h3>
                         <p class="mt-0.5 text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                            Hubungi petugas untuk cetak modul, fotokopi literatur, denda, atau reset sandi akun.
+                            Hubungi petugas untuk layanan print, denda, atau reset sandi akun.
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
