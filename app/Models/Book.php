@@ -206,16 +206,14 @@ class Book extends Model
     }
 
     /**
-     * Tarif denda keterlambatan per hari.
-     * TA / Skripsi: Rp 300 / hari.
-     * Kategori lainnya (Non-TA / Umum, Proposal TA/PKL & Laporan PKL): Rp 200 / hari.
+     * Tarif denda keterlambatan per hari (mengikuti pengaturan dinamis di LibrarySetting).
      */
     public function getDendaPerHari(): int
     {
         $catSlug = $this->category?->slug;
         $isTa = ($this->collection_type === 'ta_skripsi') || ($catSlug === 'ta-skripsi');
 
-        return $isTa ? 300 : 200;
+        return $isTa ? LibrarySetting::getLateFineTa() : LibrarySetting::getLateFineUmum();
     }
 
     public function getDendaPerHariAttribute(): int

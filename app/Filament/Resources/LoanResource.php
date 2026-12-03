@@ -919,9 +919,10 @@ class LoanResource extends Resource
                             ->visible(fn (Forms\Get $get, Loan $record): bool => ! $get('is_lost') || $record->calculateLateFine(today()) > 0)
                             ->helperText(function (Loan $record): string {
                                 $days = $record->calculateOverdueWeekdays(today());
-                                $rate = ($record->book?->collection_type === 'ta_skripsi') ? 300 : 200;
+                                $rate = $record->getEffectiveLateFineRate();
+                                $rateFormatted = number_format($rate, 0, ',', '.');
 
-                                return "Denda keterlambatan terpisah dari denda ganti buku: {$days} hari kerja x Rp {$rate}/hari.";
+                                return "Denda keterlambatan terpisah dari denda ganti buku: {$days} hari kerja x Rp {$rateFormatted}/hari.";
                             })
                             ->required(fn (Forms\Get $get, Loan $record): bool => ! $get('is_lost') || $record->calculateLateFine(today()) > 0),
 
@@ -937,7 +938,7 @@ class LoanResource extends Resource
                             ->required(fn (Forms\Get $get, Loan $record): bool => (bool) $get('is_lost') && ($record->book?->collection_type !== 'umum' || $get('lost_compensation_type') === Loan::LOST_COMPENSATION_PAY_FINE))
                             ->helperText(fn (Loan $record): string => $record->book?->collection_type === 'umum'
                                 ? 'Masukkan nominal uang pengganti seharga buku yang dihilangkan.'
-                                : 'Denda kehilangan TA/Skripsi/PKL ditetapkan flat Rp 200.000.')
+                                : 'Denda kehilangan TA/Skripsi/PKL ditetapkan flat Rp '.number_format($record->calculateLostFine(), 0, ',', '.').'.')
                             ->validationMessages([
                                 'min' => 'Masukkan nominal harga buku lebih dari Rp 0.',
                             ]),

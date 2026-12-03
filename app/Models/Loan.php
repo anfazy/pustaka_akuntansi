@@ -31,6 +31,8 @@ class Loan extends Model
         'fine_amount',
         'late_fine_amount',
         'lost_fine_amount',
+        'late_fine_rate',
+        'lost_fine_rate',
         'is_lost',
         'lost_compensation_type',
     ];
@@ -42,6 +44,8 @@ class Loan extends Model
         'fine_amount' => 'integer',
         'late_fine_amount' => 'integer',
         'lost_fine_amount' => 'integer',
+        'late_fine_rate' => 'integer',
+        'lost_fine_rate' => 'integer',
         'is_lost' => 'boolean',
     ];
 
@@ -56,6 +60,21 @@ class Loan extends Model
 
             if (empty($loan->tanggal_pinjam)) {
                 $loan->tanggal_pinjam = now()->toDateString();
+            }
+
+            if ($loan->book_id) {
+                $book = $loan->book ?? Book::with('category')->find($loan->book_id);
+                if ($book) {
+                    if ($loan->late_fine_rate === null) {
+                        $loan->late_fine_rate = $book->getDendaPerHari();
+                    }
+
+                    if ($loan->lost_fine_rate === null) {
+                        $loan->lost_fine_rate = in_array($book->collection_type, ['ta_skripsi', 'proposal_laporan_pkl'])
+                            ? LibrarySetting::getLostFineTaPkl()
+                            : 0;
+                    }
+                }
             }
         });
 
@@ -370,14 +389,24 @@ class Loan extends Model
     }
 
     /**
-     * Denda keterlambatan:
-     * - TA / Skripsi: Rp 300 / hari kerja
-     * - Non-TA / Skripsi & Proposal/Laporan PKL: Rp 200 / hari kerja
+     * Tarif denda keterlambatan per hari kerja yang berlaku untuk transaksi ini.
+     * Memakai snapshot tarif saat peminjaman dibuat (jika ada), atau tarif terkini dari LibrarySetting.
+     */
+    public function getEffectiveLateFineRate(): int
+    {
+        if ($this->late_fine_rate !== null) {
+            return (int) $this->late_fine_rate;
+        }
+
+        return $this->book?->getDendaPerHari() ?? LibrarySetting::getLateFineUmum();
+    }
+
+    /**
+     * Denda keterlambatan per hari kerja sesuai tarif transaksi / LibrarySetting.
      */
     public function calculateLateFine(?Carbon $returnDate = null): int
     {
-        $rate = $this->book?->getDendaPerHari()
-            ?? (($this->book?->collection_type === 'ta_skripsi') ? 300 : 200);
+        $rate = $this->getEffectiveLateFineRate();
 
         $weekdays = $this->calculateOverdueWeekdays($returnDate);
         if ($weekdays > 0) {
@@ -396,13 +425,15 @@ class Loan extends Model
 
     /**
      * Denda kehilangan:
-     * - TA / Skripsi & Proposal/Laporan PKL: Rp 200.000
+     * - TA / Skripsi & Proposal/Laporan PKL: flat sesuai snapshot / LibrarySetting
      * - Non-TA / Skripsi: Mengganti buku yang sama atau seharga buku yang dihilangkan (diinput manual oleh admin)
      */
     public function calculateLostFine(): int
     {
         if (in_array($this->book?->collection_type, ['ta_skripsi', 'proposal_laporan_pkl'])) {
-            return 200000;
+            return $this->lost_fine_rate !== null
+                ? (int) $this->lost_fine_rate
+                : LibrarySetting::getLostFineTaPkl();
         }
 
         return 0;

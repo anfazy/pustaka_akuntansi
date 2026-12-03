@@ -137,13 +137,13 @@
                 <li style="display: flex; align-items: flex-start; gap: 10px;">
                     <span style="width: 6px; height: 6px; border-radius: 9999px; background-color: #f59e0b; margin-top: 8px; flex-shrink: 0;"></span>
                     <span>
-                        <strong style="color: var(--qa-sop-strong); font-weight: 700;">Denda Keterlambatan:</strong> TA/Skripsi <strong style="color: var(--qa-amber-hl); font-weight: 700;">Rp 300/hari</strong>; Non-TA/Skripsi, Proposal TA/PKL &amp; Laporan PKL <strong style="color: var(--qa-amber-hl); font-weight: 700;">Rp 200/hari</strong>.
+                        <strong style="color: var(--qa-sop-strong); font-weight: 700;">Denda Keterlambatan:</strong> TA/Skripsi <strong style="color: var(--qa-amber-hl); font-weight: 700;">Rp {{ number_format(\App\Models\LibrarySetting::getLateFineTa(), 0, ',', '.') }}/hari</strong>; Non-TA/Skripsi, Proposal TA/PKL &amp; Laporan PKL <strong style="color: var(--qa-amber-hl); font-weight: 700;">Rp {{ number_format(\App\Models\LibrarySetting::getLateFineUmum(), 0, ',', '.') }}/hari</strong>.
                     </span>
                 </li>
                 <li style="display: flex; align-items: flex-start; gap: 10px;">
                     <span style="width: 6px; height: 6px; border-radius: 9999px; background-color: #f43f5e; margin-top: 8px; flex-shrink: 0;"></span>
                     <span>
-                        <strong style="color: var(--qa-sop-strong); font-weight: 700;">Denda Kehilangan:</strong> TA/Skripsi &amp; Proposal/Laporan PKL <strong style="color: var(--qa-rose-hl); font-weight: 700;">Rp 200.000</strong>; Non-TA/Skripsi wajib mengganti buku yang sama atau seharga buku yang dihilangkan.
+                        <strong style="color: var(--qa-sop-strong); font-weight: 700;">Denda Kehilangan:</strong> TA/Skripsi &amp; Proposal/Laporan PKL <strong style="color: var(--qa-rose-hl); font-weight: 700;">Rp {{ number_format(\App\Models\LibrarySetting::getLostFineTaPkl(), 0, ',', '.') }}</strong>; Non-TA/Skripsi wajib mengganti buku yang sama atau seharga buku yang dihilangkan.
                     </span>
                 </li>
             </ul>
