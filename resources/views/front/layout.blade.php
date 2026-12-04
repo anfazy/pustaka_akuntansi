@@ -1290,41 +1290,9 @@
                         </span>
                     @endif
                 </a>
-
-                <!-- Riwayat -->
-                <a href="{{ route('riwayat') }}"
-                   title="Riwayat"
-                   class="relative flex h-9 items-center gap-2.5 rounded-full px-3 text-[13px] transition-all duration-300 active:scale-[0.95] {{ request()->routeIs('riwayat') ? 'bg-white/95 font-semibold text-emerald-800' : 'text-slate-600 hover:bg-white/50 hover:text-slate-900' }}">
-                    <svg class="h-[17px] w-[17px] shrink-0 {{ request()->routeIs('riwayat') ? 'text-emerald-700' : 'text-slate-500' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span class="sidebar-text flex-1">Riwayat</span>
-                </a>
             @endif
         </nav>
 
-        @if(session('student_id'))
-            <!-- Bottom Widget in Sidebar -->
-            <div class="mt-auto pt-3 border-t border-slate-200/50 dark:border-white/10 space-y-1">
-                <a href="{{ route('sandi.edit') }}"
-                   data-no-pjax
-                   title="Ganti Kata Sandi"
-                   class="flex h-9 items-center gap-2.5 rounded-full px-3 text-[13px] text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400 transition-all duration-200 active:scale-[0.95] hover:bg-white/50 dark:hover:bg-white/5">
-                    <svg class="h-[17px] w-[17px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
-                    </svg>
-                    <span class="sidebar-text">Ganti Kata Sandi</span>
-                </a>
-                <a href="{{ route('keluar') }}"
-                   title="Keluar"
-                   class="flex h-9 items-center gap-2.5 rounded-full px-3 text-[13px] text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 transition-all duration-200 active:scale-[0.95] hover:bg-rose-50 dark:hover:bg-rose-950/30">
-                    <svg class="h-[17px] w-[17px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" />
-                    </svg>
-                    <span class="sidebar-text">Keluar</span>
-                </a>
-            </div>
-        @endif
     </aside>
 
     <!-- SCROLL EDGE EFFECT (Top scrim beneath floating topbar) -->
@@ -1579,7 +1547,7 @@
                 </svg>
                 Buku Favorit
             </a>
-            <a href="{{ route('riwayat') }}" class="flex min-h-[44px] items-center gap-2.5 rounded-[16px] px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-slate-800">
+            <a href="{{ route('pinjaman', ['tab' => 'riwayat']) }}" class="flex min-h-[44px] items-center gap-2.5 rounded-[16px] px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
@@ -1634,130 +1602,11 @@
 
             @yield('content')
 
-            <!-- APPLE LIQUID GLASS BENTO FOOTER (Concentric 36px -> 22px subcards) -->
-            @php
-                $footerTotalTitles = \App\Models\Book::count();
-                $footerAvailableCopies = (int) \App\Models\Book::sum('stok');
-                $footerBorrowedCopies = (int) \App\Models\Loan::whereIn('status', ['dipinjam', 'terlambat'])->count();
-                $footerTotalCopies = $footerAvailableCopies + $footerBorrowedCopies;
-            @endphp
-            <footer class="apple-reveal mt-10 sm:mt-12 glass-card relative overflow-hidden rounded-[30px] p-4 shadow-xl border border-white/85 dark:border-white/10">
-
-                <!-- Top Brand & Quick Actions Bar -->
-                <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200/60 dark:border-white/10">
-                    <div class="flex items-center gap-2.5">
-                        <div class="grid h-9 w-9 shrink-0 place-items-center rounded-[14px] bg-white p-0.5 shadow-sm ring-1 ring-emerald-500/15 border border-white/80 dark:border-white/20 overflow-hidden">
-                            <img src="{{ asset('images/logo-perpustakaan-akuntansi.jpg') }}" alt="Logo Perpustakaan Jurusan Akuntansi" class="h-full w-full object-contain">
-                        </div>
-                        <div>
-                            <span class="block text-[13.5px] sm:text-[14px] font-bold text-slate-900 leading-tight">Perpustakaan Jurusan Akuntansi</span>
-                            <span class="block text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-0.5">Politeknik Negeri Semarang</span>
-                        </div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <a href="/admin" class="btn-glass inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:text-emerald-800">
-                            <svg class="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
-                            </svg>
-                            <span>Portal Admin</span>
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Middle Concentric Bento Columns (Outer 26px = 14px + 12px padding; Inner 8px) -->
-                <div class="relative z-10 mt-3.5 grid grid-cols-1 md:grid-cols-12 gap-3">
-                    <!-- Bento Card 1: Tentang Kami & Lokasi (5 Cols) -->
-                    <div class="md:col-span-6 lg:col-span-5 rounded-[14px] bg-white/55 dark:bg-white/5 border border-white/80 dark:border-white/10 p-3 flex flex-col justify-between gap-2.5">
-                        <div>
-                            <h4 class="text-[11px] font-bold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">Tentang Perpustakaan</h4>
-                            <p class="mt-1 text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                                Menyediakan koleksi buku akuntansi, perpajakan, audit, manajemen keuangan, serta literatur Tugas Akhir, Skripsi, dan Laporan PKL.
-                            </p>
-                        </div>
-                        <div class="space-y-1 text-[11.5px] text-slate-600 dark:text-slate-300">
-                            <div class="flex items-start gap-2">
-                                <svg class="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-                                </svg>
-                                <span>Griya HiMA Polines, Tembalang, Semarang</span>
-                            </div>
-                            <div class="flex items-start gap-2">
-                                <svg class="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                <span>Senin–Kamis <strong class="text-slate-800 dark:text-slate-100 whitespace-nowrap">08.30–15.30 WIB</strong> • Jumat <strong class="text-slate-800 dark:text-slate-100 whitespace-nowrap">08.30–14.00 WIB</strong></span>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <svg class="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z" />
-                                </svg>
-                                <a href="https://wa.me/62895336384919?text=Halo%20Admin%20Perpustakaan%20Akuntansi%20Polines" target="_blank" class="inline-flex min-h-[32px] items-center font-semibold text-emerald-800 dark:text-emerald-400 hover:underline">
-                                    WA Pustakawan: 0895-3363-84919
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Bento Card 2: Navigasi Portal (3 Cols) -->
-                    <div class="md:col-span-6 lg:col-span-3 rounded-[14px] bg-white/55 dark:bg-white/5 border border-white/80 dark:border-white/10 p-3 flex flex-col justify-between">
-                        <div>
-                            <h4 class="text-[11px] font-bold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">Akses Cepat</h4>
-                            <ul class="mt-1.5 grid grid-cols-2 lg:grid-cols-1 gap-0.5 text-[12px] font-medium">
-                                <li>
-                                    <a href="{{ route('beranda') }}" class="inline-flex min-h-[36px] sm:min-h-[28px] items-center text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400 transition-colors">Beranda</a>
-                                </li>
-                                <li>
-                                    <a href="{{ route('katalog') }}" class="inline-flex min-h-[36px] sm:min-h-[28px] items-center text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400 transition-colors">Katalog Koleksi</a>
-                                </li>
-                                <li>
-                                    <a href="{{ route('tata-tertib') }}" class="inline-flex min-h-[36px] sm:min-h-[28px] items-center text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400 transition-colors">Tata Tertib &amp; Denda</a>
-                                </li>
-                                @if(session('student_id'))
-                                    <li>
-                                        <a href="{{ route('pinjaman') }}" class="inline-flex min-h-[36px] sm:min-h-[28px] items-center text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400 transition-colors">Pinjaman Saya</a>
-                                    </li>
-                                @else
-                                    <li>
-                                        <a href="{{ route('masuk') }}" class="inline-flex min-h-[36px] sm:min-h-[28px] items-center text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400 transition-colors">Masuk Mahasiswa</a>
-                                    </li>
-                                @endif
-                            </ul>
-                        </div>
-                    </div>
-
-                    <!-- Bento Card 3: Statistik Koleksi Live (4 Cols) -->
-                    <div class="md:col-span-12 lg:col-span-4 rounded-[14px] bg-white/55 dark:bg-white/5 border border-white/80 dark:border-white/10 p-3 flex flex-col justify-between gap-2">
-                        <div class="flex items-center justify-between">
-                            <h4 class="text-[11px] font-bold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">Statistik Koleksi</h4>
-                            <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                Langsung
-                            </span>
-                        </div>
-                        <div class="grid grid-cols-3 lg:grid-cols-1 gap-1.5 text-[11.5px]">
-                            <div class="flex flex-col lg:flex-row lg:items-center justify-between rounded-[8px] bg-white/75 dark:bg-white/5 border border-white/80 dark:border-white/10 px-3 py-1.5">
-                                <span class="text-slate-500">Total Judul</span>
-                                <span class="font-bold text-slate-900 tabular-nums">{{ $footerTotalTitles }} Judul</span>
-                            </div>
-                            <div class="flex flex-col lg:flex-row lg:items-center justify-between rounded-[8px] bg-white/75 dark:bg-white/5 border border-white/80 dark:border-white/10 px-3 py-1.5">
-                                <span class="text-slate-500">Total Koleksi</span>
-                                <span class="font-bold text-slate-900 tabular-nums">{{ $footerTotalCopies }} Eksemplar</span>
-                            </div>
-                            <div class="flex flex-col lg:flex-row lg:items-center justify-between rounded-[8px] bg-white/75 dark:bg-white/5 border border-white/80 dark:border-white/10 px-3 py-1.5">
-                                <span class="text-slate-500">Siap Dipinjam</span>
-                                <span class="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">{{ $footerAvailableCopies }} Eksemplar</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Bottom Copyright Bar -->
-                <div class="relative z-10 mt-3.5 pt-3 border-t border-slate-200/60 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <p>© {{ date('Y') }} Perpustakaan Jurusan Akuntansi — Politeknik Negeri Semarang.</p>
-                </div>
-            </footer>
+            @if(request()->routeIs('beranda'))
+                @include('front.partials.footer-full')
+            @else
+                @include('front.partials.footer-mini')
+            @endif
         </div>
     </main>
 
@@ -1779,9 +1628,9 @@
                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25zM6.75 12h.008v.008H6.75V12zm0 3h.008v.008H6.75V15zm0 3h.008v.008H6.75V18z" /></svg>
                 <span>Pinjaman</span>
             </a>
-            <a href="{{ route('riwayat') }}" class="apple-press flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] px-2 py-1.5 text-[11px] font-semibold transition-colors duration-150 active:scale-95 {{ request()->routeIs('riwayat') ? 'bg-white/95 text-emerald-800 shadow-xs dark:bg-emerald-500/20 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400' }}">
-                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                <span>Riwayat</span>
+            <a href="{{ route('favorit') }}" class="apple-press flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] px-2 py-1.5 text-[11px] font-semibold transition-colors duration-150 active:scale-95 {{ request()->routeIs('favorit') ? 'bg-white/95 text-emerald-800 shadow-xs dark:bg-emerald-500/20 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400' }}">
+                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z" /></svg>
+                <span>Favorit</span>
             </a>
         @else
             <a href="{{ route('tata-tertib') }}" class="apple-press flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] px-2 py-1.5 text-[11px] font-semibold transition-colors duration-150 active:scale-95 {{ request()->routeIs('tata-tertib') ? 'bg-white/95 text-emerald-800 shadow-xs dark:bg-emerald-500/20 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400' }}">

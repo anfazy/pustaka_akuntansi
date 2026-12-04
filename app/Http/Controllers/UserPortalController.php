@@ -8,6 +8,7 @@ use App\Models\Book;
 use App\Models\Category;
 use App\Models\Favorite;
 use App\Models\Loan;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -535,6 +536,51 @@ class UserPortalController extends Controller
     }
 
     /**
+     * Query dasar riwayat peminjaman (status 'dikembalikan') untuk mahasiswa
+     * yang login, dengan filter status dan pencarian yang sama seperti
+     * halaman Riwayat lama. Dipakai sebagai tab ke-4 di Pinjaman Saya.
+     */
+    protected function buildHistoryQuery(Anggota $student, string $filter, string $search): Builder
+    {
+        $query = Loan::with('book.category')
+            ->where('status', 'dikembalikan')
+            ->where(function ($q) use ($student) {
+                $q->where('member_nim', $student->nim_no_anggota)
+                    ->orWhere('anggota_id', $student->id);
+            });
+
+        if ($search !== '') {
+            $query->whereHas('book', function ($q) use ($search) {
+                $q->where('judul', 'like', "%{$search}%")
+                    ->orWhere('penulis', 'like', "%{$search}%")
+                    ->orWhere('isbn', 'like', "%{$search}%")
+                    ->orWhere('book_code', 'like', "%{$search}%");
+            });
+        }
+
+        if ($filter === 'tepat') {
+            $query->where('is_lost', false)->where('fine_amount', '<=', 0);
+        } elseif ($filter === 'terlambat') {
+            $lateLostIds = (clone $query)->with('book.category')
+                ->where('is_lost', true)
+                ->get()
+                ->filter(fn (Loan $loan): bool => $loan->wasReturnedLate())
+                ->pluck('id');
+
+            $query->where(function ($q) use ($lateLostIds) {
+                $q->where(fn ($sub) => $sub->where('is_lost', false)->where('fine_amount', '>', 0));
+                if ($lateLostIds->isNotEmpty()) {
+                    $q->orWhereIn('id', $lateLostIds);
+                }
+            });
+        } elseif ($filter === 'hilang') {
+            $query->where('is_lost', true);
+        }
+
+        return $query;
+    }
+
+    /**
      * Halaman Pinjaman Saya.
      */
     public function pinjaman(Request $request): View|RedirectResponse
@@ -560,13 +606,21 @@ class UserPortalController extends Controller
             return $loan->isOverdue();
         });
 
+        $historyFilter = in_array($request->get('status'), ['semua', 'tepat', 'terlambat', 'hilang']) ? $request->get('status') : 'semua';
+        $historySearch = trim((string) $request->get('q', ''));
+        $historyTotal = $this->buildHistoryQuery($student, 'semua', '')->count();
+        $historyLoans = $this->buildHistoryQuery($student, $historyFilter, $historySearch)
+            ->latest('updated_at')
+            ->paginate(10)
+            ->withQueryString();
+
         $activeTab = $request->get('tab');
-        if (! in_array($activeTab, ['siap', 'dipinjam', 'denda'])) {
+        if (! in_array($activeTab, ['siap', 'dipinjam', 'denda', 'riwayat'])) {
             $activeTab = $siapDiambil->isNotEmpty()
                 ? 'siap'
                 : ($sedangDipinjam->isNotEmpty()
                     ? 'dipinjam'
-                    : ($terlambat->isNotEmpty() ? 'denda' : 'siap'));
+                    : ($terlambat->isNotEmpty() ? 'denda' : ($historyTotal > 0 ? 'riwayat' : 'siap')));
         }
 
         return view('front.pinjaman', [
@@ -574,6 +628,10 @@ class UserPortalController extends Controller
             'siapDiambil' => $siapDiambil,
             'sedangDipinjam' => $sedangDipinjam,
             'terlambat' => $terlambat,
+            'historyLoans' => $historyLoans,
+            'historyTotal' => $historyTotal,
+            'currentHistoryFilter' => $historyFilter,
+            'currentHistorySearch' => $historySearch,
             'activeTab' => $activeTab,
             'successBookingCode' => $request->get('success_booking'),
         ]);
@@ -642,60 +700,28 @@ class UserPortalController extends Controller
 
     /**
      * Riwayat Peminjaman Buku.
+     *
+     * Halaman ini sudah digabung sebagai tab ke-4 di Pinjaman Saya; route
+     * /riwayat dipertahankan untuk bookmark lama dan dialihkan ke sana.
      */
-    public function riwayat(Request $request): View|RedirectResponse
+    public function riwayat(Request $request): RedirectResponse
     {
         $student = $this->getStudent();
         if (! $student) {
             return redirect()->route('masuk')->with('warning', 'Silakan masuk untuk melihat riwayat peminjaman Anda.');
         }
 
-        $filter = $request->get('status', 'semua'); // semua, tepat, terlambat, hilang
-        $search = trim((string) $request->get('q', ''));
+        $params = ['tab' => 'riwayat'];
 
-        $query = Loan::with('book.category')
-            ->where('status', 'dikembalikan')
-            ->where(function ($q) use ($student) {
-                $q->where('member_nim', $student->nim_no_anggota)
-                    ->orWhere('anggota_id', $student->id);
-            });
-
-        if ($search !== '') {
-            $query->whereHas('book', function ($q) use ($search) {
-                $q->where('judul', 'like', "%{$search}%")
-                    ->orWhere('penulis', 'like', "%{$search}%")
-                    ->orWhere('isbn', 'like', "%{$search}%")
-                    ->orWhere('book_code', 'like', "%{$search}%");
-            });
+        if (in_array($request->get('status'), ['semua', 'tepat', 'terlambat', 'hilang'])) {
+            $params['status'] = $request->get('status');
         }
 
-        if ($filter === 'tepat') {
-            $query->where('is_lost', false)->where('fine_amount', '<=', 0);
-        } elseif ($filter === 'terlambat') {
-            $lateLostIds = (clone $query)->with('book.category')
-                ->where('is_lost', true)
-                ->get()
-                ->filter(fn (Loan $loan): bool => $loan->wasReturnedLate())
-                ->pluck('id');
-
-            $query->where(function ($q) use ($lateLostIds) {
-                $q->where(fn ($sub) => $sub->where('is_lost', false)->where('fine_amount', '>', 0));
-                if ($lateLostIds->isNotEmpty()) {
-                    $q->orWhereIn('id', $lateLostIds);
-                }
-            });
-        } elseif ($filter === 'hilang') {
-            $query->where('is_lost', true);
+        if (trim((string) $request->get('q', '')) !== '') {
+            $params['q'] = trim((string) $request->get('q', ''));
         }
 
-        $historyLoans = $query->latest('updated_at')->paginate(10)->withQueryString();
-
-        return view('front.riwayat', [
-            'student' => $student,
-            'historyLoans' => $historyLoans,
-            'currentFilter' => $filter,
-            'currentSearch' => $search,
-        ]);
+        return redirect()->route('pinjaman', $params);
     }
 
     /**

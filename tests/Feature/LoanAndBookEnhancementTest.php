@@ -684,21 +684,26 @@ class LoanAndBookEnhancementTest extends TestCase
         ]);
 
         $this->withSession(['student_id' => $student->id])
-            ->get(route('riwayat'))
+            ->get(route('pinjaman', ['tab' => 'riwayat']))
             ->assertOk()
             ->assertSee('Buku Hilang • Ganti Rugi Rp 150.000')
             ->assertSee('Buku Hilang • Ganti Rugi Rp 400')
             ->assertSee('Terlambat • Denda Lunas Rp 600');
 
+        // Route /riwayat lama tetap hidup sebagai redirect ke tab Riwayat.
         $this->withSession(['student_id' => $student->id])
-            ->get(route('riwayat', ['status' => 'hilang']))
+            ->get(route('riwayat'))
+            ->assertRedirect(route('pinjaman', ['tab' => 'riwayat']));
+
+        $this->withSession(['student_id' => $student->id])
+            ->get(route('pinjaman', ['tab' => 'riwayat', 'status' => 'hilang']))
             ->assertOk()
             ->assertSee('Buku Hilang Tepat Uji')
             ->assertSee('Buku Hilang Telat Uji')
             ->assertDontSee('Buku Telat Uji');
 
         $this->withSession(['student_id' => $student->id])
-            ->get(route('riwayat', ['status' => 'terlambat']))
+            ->get(route('pinjaman', ['tab' => 'riwayat', 'status' => 'terlambat']))
             ->assertOk()
             ->assertSee('Buku Hilang Telat Uji')
             ->assertSee('Buku Telat Uji')
@@ -1048,7 +1053,7 @@ class LoanAndBookEnhancementTest extends TestCase
 
         // User history distinguishes Ganti Buku vs separated late + lost fine
         $this->withSession(['student_id' => $student->id])
-            ->get(route('riwayat'))
+            ->get(route('pinjaman', ['tab' => 'riwayat']))
             ->assertOk()
             ->assertSee('Buku Hilang • Diganti Buku')
             ->assertSee('Terlambat • Denda Lunas Rp '.number_format($expectedLateFine, 0, ',', '.'))
@@ -1271,7 +1276,7 @@ class LoanAndBookEnhancementTest extends TestCase
         $this->assertEquals('dikembalikan', $loan->fresh()->status);
         $this->assertEquals(2, $book->fresh()->stok);
 
-        $this->get(route('riwayat'))->assertOk()->assertSee('Auditing Modern Edisi Lengkap');
+        $this->get(route('pinjaman', ['tab' => 'riwayat']))->assertOk()->assertSee('Auditing Modern Edisi Lengkap');
         $this->post(route('keluar'))->assertRedirect(route('beranda'));
         $this->assertNull(session('student_id'));
     }
